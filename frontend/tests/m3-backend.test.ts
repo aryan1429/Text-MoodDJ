@@ -1,14 +1,14 @@
 import { deflateRawSync } from 'node:zlib';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { POST as analyzePOST } from '../api/analyze-mood';
-import { handleMixPage } from '../api/mix';
+import { handleMixPage, localDevHost } from '../api/mix';
 import { GET as getMix, POST as postMixNotAllowed } from '../api/mixes/[id]';
 import { POST as createMix } from '../api/mixes/index';
 import { analysisCacheKey, hashKey } from '../api/_lib/cache';
 import { MAX_INFLATED_BYTES, MixCodecError, decodeMixId, encodeMixId } from '../api/_lib/codec';
 import { newMixId } from '../api/_lib/ids';
 import { publicOrigin, routeParam } from '../api/_lib/middleware';
-import { escapeHtml, jsonForScript, renderMixHtml } from '../api/_lib/mixPage';
+import { escapeHtml, jsonForScript, mixMeta, renderMixErrorHtml, renderMixHtml } from '../api/_lib/mixPage';
 import { MemoryRateLimiter, POLICIES, fixedWindowResult, formatWait, rateLimitHeaders } from '../api/_lib/rateLimit';
 import { resetStoreForTests } from '../api/_lib/store';
 import { MongoStore } from '../api/_lib/store/mongo';
@@ -177,7 +177,7 @@ describe('ids, cache keys and hashing', () => {
     const k = analysisCacheKey('I am  happy\n', `heuristic:${HEURISTIC_VERSION}`);
     expect(k).toMatch(/^[0-9a-f]{64}$/);
     expect(k).toBe(analysisCacheKey('I am happy', `heuristic:${HEURISTIC_VERSION}`));
-    expect(k).not.toBe(analysisCacheKey('I am happy', 'heuristic:lex-2')); // version bump invalidates
+    expect(k).not.toBe(analysisCacheKey('I am happy', 'heuristic:lex-0')); // version bump invalidates
     expect(k).not.toBe(analysisCacheKey('I am happy', 'llm:some-model'));
   });
 
@@ -380,6 +380,31 @@ describe('/mix/:id page', () => {
     expect(missing.status).toBe(404);
     expect(await missing.text()).toContain('content="generic"');
     expect((await handleMixPage(req('http://localhost/api/mix?id=%3Cx%3E'), TEMPLATE)).status).toBe(400);
+  });
+
+  it('embeds the reason a mix cannot be shown, escaped, so the SPA does not ask again', async () => {
+    const res = await handleMixPage(req('http://localhost/api/mix?id=aB3_-x9Z'), TEMPLATE);
+    const html = await res.text();
+    const raw = /<script type="application\/json" id="tmd-mix-error">([\s\S]*?)<\/script>/.exec(html)?.[1] ?? '';
+    expect(JSON.parse(raw)).toMatchObject({ id: 'aB3_-x9Z', status: 404 });
+    expect(html).toContain('name="robots" content="noindex"');
+    const evil = renderMixErrorHtml(TEMPLATE, 'x', 400, '</script><script>alert(1)</script>');
+    expect(evil).not.toContain('<script>alert(1)');
+  });
+
+  it('does not repeat the artist when the legacy title already names it', () => {
+    const mix = { ...sampleMix(), track: { track_name: 'Dancing Queen - ABBA', artist: 'ABBA', video_id: null } };
+    expect(mixMeta(mix).description).toContain('Track: Dancing Queen - ABBA.');
+    const other = { ...sampleMix(), track: { track_name: 'Dancing Queen', artist: 'ABBA', video_id: null } };
+    expect(mixMeta(other).description).toContain('Track: Dancing Queen by ABBA.');
+  });
+
+  it('uses the live dev server template only under vercel dev (VERCEL_URL=localhost:PORT)', () => {
+    expect(localDevHost({ VERCEL_URL: 'localhost:5174' })).toBe('localhost:5174');
+    expect(localDevHost({ VERCEL_URL: '127.0.0.1:3000' })).toBe('127.0.0.1:3000');
+    expect(localDevHost({ VERCEL_URL: 'text-mood-dj-abc.vercel.app' })).toBeNull();
+    expect(localDevHost({ VERCEL_URL: 'localhost.evil.com' })).toBeNull();
+    expect(localDevHost({})).toBeNull();
   });
 
   it('redirects to /?mix= when the template cannot be loaded', async () => {

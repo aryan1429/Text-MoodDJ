@@ -108,7 +108,11 @@ export function downloadJson(filename: string, data: unknown) {
 }
 
 export function exportFilename(mix: MixState): string {
-  const day = mix.created_at.slice(0, 10);
+  // The viewer's calendar day (created_at is UTC: just after midnight in India it is still "yesterday").
+  const d = new Date(mix.created_at);
+  const day = Number.isNaN(d.getTime())
+    ? mix.created_at.slice(0, 10)
+    : `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
   return `text-mood-dj-${mix.analysis.mood}-${mix.analysis.tempo_bpm}bpm-${day}.json`;
 }
 
@@ -160,6 +164,20 @@ export function readInjectedMix(id: string, doc: Document = document): GetMixRes
   }
 }
 
+const InjectedMixErrorSchema = z.object({ id: z.string(), status: z.number().int(), detail: z.string().min(1).max(300) });
+
+/** The reason a /mix/:id page could not show its mix (400 / 404), when the server embedded one. */
+export function readInjectedMixError(id: string, doc: Document = document): string | null {
+  const el = doc.getElementById('tmd-mix-error');
+  if (!el?.textContent) return null;
+  try {
+    const parsed = InjectedMixErrorSchema.safeParse(JSON.parse(el.textContent));
+    return parsed.success && parsed.data.id === id ? parsed.data.detail : null;
+  } catch {
+    return null;
+  }
+}
+
 export function mixPath(id: string): string {
   return `/mix/${encodeURIComponent(id)}`;
 }
@@ -189,7 +207,7 @@ export function recentFromMix(id: string, mix: MixState, kind: RecentMix['kind']
     kind,
     mood: mix.analysis.mood,
     snippet: mixSnippet(mix.text, 140),
-    tempo_bpm: mix.analysis.tempo_bpm,
+    tempo_bpm: mix.controls?.bpm ?? mix.analysis.tempo_bpm, // what the link plays
     key_scale: mix.analysis.key_scale,
     saved_at: at.toISOString(),
   };

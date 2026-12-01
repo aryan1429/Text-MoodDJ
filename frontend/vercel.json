@@ -14,7 +14,7 @@
   },
   "rewrites": [
     { "source": "/mix/:id", "destination": "/api/mix?id=:id" },
-    { "source": "/((?!api/|assets/)[^.]*)", "destination": "/index.html" }
+    { "source": "/((?!api/|assets/|@)[^.]*)", "destination": "/index.html" }
   ],
   "headers": [
     {

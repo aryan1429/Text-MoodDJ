@@ -37,7 +37,7 @@ export const POLICIES = {
     limit: 20,
     windowMs: 60_000,
     shared: true,
-    message: (s) => `Easy on the decks: that's 20 analyses in a minute. Try again in ${formatWait(s)}.`,
+    message: (s) => `That's 20 analyses in a minute. Try again in ${formatWait(s)}.`,
   },
   mixCreate: {
     name: 'mixCreate',

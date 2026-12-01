@@ -6,7 +6,7 @@
 export const APP_VERSION = '2.0.0';
 
 /** Bumped whenever the heuristic lexicon or scoring changes (part of the cache key). */
-export const HEURISTIC_VERSION = 'lex-1';
+export const HEURISTIC_VERSION = 'lex-2';
 
 export const TEXT_MIN = 1;
 export const TEXT_MAX = 2000;

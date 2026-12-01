@@ -133,7 +133,7 @@ export function mixCard(mix: MixState): ReactElement {
         h('div', { fontSize: 112, lineHeight: 1, letterSpacing: -4, color: theme.text, marginTop: 4 }, theme.label),
         h('div', { fontSize: 26, color: MUTED, marginTop: 10, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', maxWidth: 680 }, `${theme.tagline} · ${a.genre_tags.slice(0, 2).join(' · ')}`),
         quote ? h('div', { fontSize: 28, color: TEXT, marginTop: 18, lineHeight: 1.35, maxWidth: 680 }, `“${quote}”`) : null,
-        h('div', { gap: 14, marginTop: 24 }, tile('Tempo', String(a.tempo_bpm), 'BPM'), tile('Key', root, mode), tile('Preset', PRESET_LABELS[a.synth_preset], a.synth_preset)),
+        h('div', { gap: 14, marginTop: 24 }, tile('Tempo', String(mix.controls?.bpm ?? a.tempo_bpm), 'BPM'), tile('Key', root, mode), tile('Preset', PRESET_LABELS[a.synth_preset], a.synth_preset)),
       ),
       h('div', { flexDirection: 'column', alignItems: 'flex-end', gap: 26 }, equalizer(mix, theme), h('div', { flexDirection: 'column', gap: 14 }, meter('Valence', a.valence, theme), meter('Energy', a.energy, theme))),
     ),

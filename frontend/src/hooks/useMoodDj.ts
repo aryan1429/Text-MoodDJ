@@ -12,6 +12,7 @@ import {
   isMixIdShape,
   loadRecentMixes,
   readInjectedMix,
+  readInjectedMixError,
   recentFromMix,
   removeRecentMix,
   resultFromMix,
@@ -420,6 +421,11 @@ export function useMoodDj() {
       dispatch({ type: 'shared-loading', id });
       if (!isMixIdShape(id)) {
         dispatch({ type: 'shared-error', id, message: 'This mix link is incomplete or damaged. Check that you copied all of it.' });
+        return;
+      }
+      const injectedError = readInjectedMixError(id);
+      if (injectedError) {
+        dispatch({ type: 'shared-error', id, message: injectedError });
         return;
       }
       const injected = readInjectedMix(id);

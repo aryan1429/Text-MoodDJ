@@ -3,7 +3,7 @@ import { analyzeHeuristic } from '../shared/heuristics';
 import { CreateMixRequestSchema, mixStateFromRequest } from '../shared/mix';
 import { AnalyzeMoodResponseSchema, type AnalyzeMoodResponse } from '../shared/schema';
 import { reducer, type MoodDjState } from '../src/hooks/useMoodDj';
-import { addRecentMix, buildCreateMixRequest, buildExport, buildMixState, mixIdFromLocation, mixTrackOf, recentFromMix, resultFromMix } from '../src/lib/mixes';
+import { addRecentMix, buildCreateMixRequest, buildExport, buildMixState, mixIdFromLocation, mixTrackOf, readInjectedMixError, recentFromMix, resultFromMix } from '../src/lib/mixes';
 
 function response(text: string, extra: Partial<AnalyzeMoodResponse> = {}): AnalyzeMoodResponse {
   return AnalyzeMoodResponseSchema.parse({
@@ -144,5 +144,16 @@ describe('useMoodDj reducer (streaming + shared mixes)', () => {
     expect(s.shared?.status).toBe('loading');
     s = reducer(s, { type: 'shared-error', id: 'aB3_-x9Z', message: 'gone' });
     expect(s.shared).toEqual({ status: 'error', id: 'aB3_-x9Z', message: 'gone' });
+  });
+});
+
+describe('injected mix error', () => {
+  const doc = (text: string | null) => ({ getElementById: () => (text === null ? null : { textContent: text }) }) as unknown as Document;
+  it('reads the server reason for the same id only', () => {
+    const el = JSON.stringify({ id: 'aB3_-x9Z', status: 404, detail: 'Gone.' });
+    expect(readInjectedMixError('aB3_-x9Z', doc(el))).toBe('Gone.');
+    expect(readInjectedMixError('zzzzzzzz', doc(el))).toBeNull();
+    expect(readInjectedMixError('aB3_-x9Z', doc('not json'))).toBeNull();
+    expect(readInjectedMixError('aB3_-x9Z', doc(null))).toBeNull();
   });
 });

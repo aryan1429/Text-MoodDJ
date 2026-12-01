@@ -140,3 +140,15 @@ describe('output contract', () => {
     expect(run('Just a regular Tuesday afternoon').reasoning_summary).toMatch(/^No mood words/);
   });
 });
+
+describe('contrast ("but")', () => {
+  const mood = (t: string) => analyzeHeuristic(t).analysis.mood;
+  it('the clause after "but" carries the feeling', () => {
+    expect(mood('Finally finished the marathon in the rain, legs shaking but I feel unstoppable and proud!')).toBe('joy');
+    expect(mood('I was happy this morning but now I am scared')).toBe('fear');
+    expect(mood('So tired but happy')).toBe('joy');
+  });
+  it('a lone "but" without mood words on both sides changes nothing', () => {
+    expect(mood('but I am furious')).toBe('anger');
+  });
+});

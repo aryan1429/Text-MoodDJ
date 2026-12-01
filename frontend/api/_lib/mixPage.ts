@@ -34,13 +34,18 @@ export function mixMeta(mix: MixState): MixMeta {
   const mood = MOOD_THEME[a.mood];
   const quote = mixSnippet(mix.text, 90);
   const title = quote ? `${mood.label} mix: “${quote}” · Text Mood DJ` : `${mood.label} mix · Text Mood DJ`;
-  const music = `${a.tempo_bpm} BPM in ${a.key_scale}, ${PRESET_LABELS[a.synth_preset].toLowerCase()} preset`;
-  const track = mix.track ? ` Track: ${mix.track.track_name}${mix.track.artist ? ` by ${mix.track.artist}` : ''}.` : '';
+  // The tempo the sharer was listening at (a nudged BPM), which is what the link plays.
+  const bpm = mix.controls?.bpm ?? a.tempo_bpm;
+  const music = `${bpm} BPM in ${a.key_scale}, ${PRESET_LABELS[a.synth_preset].toLowerCase()} preset`;
+  // Legacy titles often already end in " - Artist"; don't say the artist twice.
+  const t = mix.track;
+  const byArtist = t?.artist && !t.track_name.toLowerCase().includes(t.artist.toLowerCase()) ? ` by ${t.artist}` : '';
+  const track = t ? ` Track: ${t.track_name}${byArtist}.` : '';
   const description = `${mood.label} (${mood.tagline.toLowerCase()}): ${music}. ${a.genre_tags.join(', ')}.${track} Open it to play the live mix or remix it.`;
   return {
     title,
     description: mixSnippet(description, 280),
-    imageAlt: `${mood.label} mood card: ${a.tempo_bpm} BPM, ${a.key_scale}, ${PRESET_LABELS[a.synth_preset]}`,
+    imageAlt: `${mood.label} mood card: ${bpm} BPM, ${a.key_scale}, ${PRESET_LABELS[a.synth_preset]}`,
     themeColor: mood.glow,
   };
 }
@@ -97,4 +102,20 @@ export function renderMixHtml(template: string, payload: MixPagePayload, origin:
     .replace(/<html\b/i, () => `<html data-mood="${e(mix.analysis.mood)}"`);
   if (!/<\/head>/i.test(html)) throw new Error('Template has no </head>');
   return html.replace(/<\/head>/i, () => `    ${head}\n  </head>`);
+}
+
+export const MIX_ERROR_ELEMENT_ID = 'tmd-mix-error';
+
+/**
+ * The app shell for a mix that cannot be shown (400 / 404): the server's
+ * reason is embedded as inert JSON so the SPA shows it without asking again.
+ */
+export function renderMixErrorHtml(template: string, id: string, status: number, detail: string): string {
+  const payload = { id: id.slice(0, MIX_ID_MAX_LENGTH), status, detail };
+  const head = [
+    `<meta name="robots" content="noindex" />`,
+    `<script type="application/json" id="${MIX_ERROR_ELEMENT_ID}">${jsonForScript(payload)}</script>`,
+  ].join('\n    ');
+  if (!/<\/head>/i.test(template)) return template;
+  return template.replace(/<\/head>/i, () => `    ${head}\n  </head>`);
 }

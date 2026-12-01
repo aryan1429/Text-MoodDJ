@@ -114,10 +114,17 @@ export default function Telemetry({ result, shared = false, pipeline = null, str
         ].map(([k, v, sub]) => (
           <div key={k} className="min-w-0 rounded-sm bg-s2 px-2.5 py-2">
             <dt className="eyebrow text-[0.6875rem]">{k}</dt>
-            <dd className="mt-1.5 truncate font-semibold text-fg" title={`${v} ${sub}`}>
-              <span className={k === 'Preset' ? 'text-sm' : 'metric text-lg'}>{v}</span>
-              <span className="metric block truncate text-[0.6875rem] font-normal text-muted">{sub}</span>
-            </dd>
+            {k === 'Preset' ? (
+              // Preset names are words, not numbers: wrap them instead of truncating ("Dark d…").
+              <dd className="mt-1.5 text-sm font-semibold leading-tight text-fg [overflow-wrap:anywhere]" title={sub}>
+                {v}
+              </dd>
+            ) : (
+              <dd className="mt-1.5 truncate font-semibold text-fg" title={`${v} ${sub}`}>
+                <span className="metric text-lg">{v}</span>
+                <span className="metric block truncate text-[0.6875rem] font-normal text-muted">{sub}</span>
+              </dd>
+            )}
           </div>
         ))}
       </dl>

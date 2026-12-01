@@ -58,6 +58,9 @@ export function tokenize(text: string): Token[] {
 
 const ELONGATED = /(\p{L})\1{2,}/u;
 
+/** Contrastive conjunctions: the clause after the last one outweighs the one before it. */
+const CONTRAST = new Set(['but', 'however']);
+
 /** Phrase keys with apostrophes removed, to match normalised tokens ("didn’t" -> "didnt"). */
 const PHRASES = new Map([...PHRASE_MAP].map(([k, v]) => [k.replace(/['’]/g, ''), v]));
 
@@ -212,6 +215,13 @@ export function analyzeHeuristic(text: string): HeuristicDetail {
     emojiCount++;
     const entry = EMOJI_MAP.get(t.raw);
     if (entry) hits.push({ ...entry, negated: false, keyword: t.raw, start: t.start });
+  }
+
+  // Contrast ("tired, but proud"): what follows the last "but" / "however" carries the
+  // feeling, what comes before it is the concession (VADER's rule: x1.5 after, x0.5 before).
+  const pivot = [...tokens].reverse().find((t) => t.kind === 'word' && CONTRAST.has(t.norm));
+  if (pivot && hits.some((h) => h.start > pivot.start) && hits.some((h) => h.start < pivot.start)) {
+    for (const h of hits) h.w *= h.start > pivot.start ? 1.5 : 0.5;
   }
 
   // Intensity from emphasis cues.

@@ -17,14 +17,36 @@ import { MIX_ID_MAX_LENGTH } from '../shared/mix.js';
 import { getConfig } from './_lib/env.js';
 import { methodNotAllowed } from './_lib/http.js';
 import { publicOrigin, rateLimit, routeParam } from './_lib/middleware.js';
-import { renderMixHtml } from './_lib/mixPage.js';
+import { renderMixErrorHtml, renderMixHtml } from './_lib/mixPage.js';
 import { POLICIES } from './_lib/rateLimit.js';
 import { getStore } from './_lib/store/index.js';
 
 let templateCache: string | null = null;
 
+const isAppShell = (html: string) => html.includes('</head>') && html.includes('id="root"');
+
+/**
+ * Under `vercel dev` VERCEL_URL is the local listen address (localhost:PORT).
+ * dist/ is then absent or a stale build whose hashed assets the dev server
+ * does not serve, so the template is Vite's live index.html instead.
+ */
+export function localDevHost(env: NodeJS.ProcessEnv = process.env): string | null {
+  const host = env.VERCEL_URL ?? '';
+  return /^(localhost|127\.0\.0\.1)(:\d{1,5})?$/.test(host) ? host : null;
+}
+
 async function loadTemplate(): Promise<string | null> {
   if (templateCache) return templateCache;
+  const devHost = localDevHost();
+  if (devHost) {
+    try {
+      const res = await fetch(`http://${devHost}/`, { headers: { accept: 'text/html' }, signal: AbortSignal.timeout(5_000) });
+      const html = res.ok ? await res.text() : '';
+      return isAppShell(html) ? html : null; // not cached: Vite's HTML changes as you edit
+    } catch {
+      return null;
+    }
+  }
   const candidates = [path.join(process.cwd(), 'dist', 'index.html'), path.join(process.cwd(), 'frontend', 'dist', 'index.html')];
   for (const file of candidates) {
     try {
@@ -47,7 +69,7 @@ async function loadTemplate(): Promise<string | null> {
     });
     if (res.ok) {
       const html = await res.text();
-      if (html.includes('</head>') && html.includes('id="root"')) return (templateCache = html);
+      if (isAppShell(html)) return (templateCache = html);
     }
   } catch {
     // fall through
@@ -86,12 +108,16 @@ export async function handleMixPage(req: Request, template: string | null): Prom
   const rl = await rateLimit(req, store, POLICIES.read);
   // Rate-limited or bad ids still get the app shell (it explains the problem).
   if (rl.blocked) return html(template, 429, 'no-store');
-  if (!id || id.length > MIX_ID_MAX_LENGTH) return html(template, 400, 'no-store');
+  if (!id || id.length > MIX_ID_MAX_LENGTH) {
+    return html(renderMixErrorHtml(template, id, 400, 'That is not a valid mix id.'), 400, 'no-store');
+  }
 
   const result = await store.getMix(id, { countView: true });
   if (result.status !== 'ok') {
-    const status = result.status === 'invalid' ? 400 : result.status === 'not-found' ? 404 : 503;
-    return html(template, status, 'no-store');
+    // 400 / 404 are final, so the reason travels with the page; 503 lets the SPA retry.
+    if (result.status === 'unavailable') return html(template, 503, 'no-store');
+    const status = result.status === 'invalid' ? 400 : 404;
+    return html(renderMixErrorHtml(template, id, status, result.detail), status, 'no-store');
   }
   try {
     const body = renderMixHtml(template, { id, mix: result.state, views: result.views, storage: result.storage }, publicOrigin(req));
