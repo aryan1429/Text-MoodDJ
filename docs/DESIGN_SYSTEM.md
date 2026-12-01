@@ -567,3 +567,28 @@ M2 replaces the legacy keyword call with the app's own API (Vercel functions in 
 | Matching track | M1 facade plus `loading` / `waking` (elapsed seconds, "the live mix already works") / `error` (Try again) states. "Spin another" fetches a new pick for the same mood without re-analyzing. |
 
 Deck order below `xl`: readout → live mix → track → telemetry → GIF. On `xl`: readout | telemetry, then live mix, track and GIF full width.
+
+## 10. Milestone 3: sharing, recent mixes and staged telemetry
+
+M3 adds persistence and sharing on top of M2 (API: [`BACKEND_API.md`](./BACKEND_API.md)). No new colours: every new
+surface uses the existing tokens, mood accents (`--accent*`, or the per-element `[data-mood-scope]` `--m*` set) and
+easings. Colour names, taglines and hex values that the server needs (mix page `theme-color`, OG card) live in
+`frontend/shared/moodTheme.ts` and must stay equal to §2.2.
+
+### 10.1 Components
+
+| Component | Notes |
+|---|---|
+| Stage trail (`StageTrail`) | Pills for the server-sent stages: Received → Lexicon/LLM reading or Cache hit → Validated → Track → Done. States `pending` (LED off), `active` (accent-soft fill, pulsing LED; no pulse under reduced motion), `done` (accent LED). Shown in the busy caption while analysing and, with ms timings, in the telemetry panel ("Pipeline · time since request"). `aria-hidden`: the status line stays the single live region. |
+| Share bar (`ShareBar`) | Under the readout: **Share mix** (ghost button, "Creating link…" while posting), **Export JSON**, and a checkbox "Include my words in the link" (remembered per device; hidden when there is no text). Touch devices open the native share sheet; elsewhere the link is copied and a toast confirms. |
+| Toast (`Toast`) | Bottom centre, max 28 rem, up to three, `surface-3` with an accent (success) or danger (error) hairline. One persistent `role="status"` region, so additions are announced; never takes focus; pauses while hovered or focused; 4.5 s (8 s for errors); an optional link action ("Open the mix page"). |
+| Shared-mix banner (`SharedBanner`) | Full width above the grid on `/mix/:id`. Eyebrow "Shared mix", one sentence ("Someone shared a joy mix with you."), meta (made … ago, plays, "words kept private"), actions **Remix** (primary: the shared words go into the composer, URL returns to `/`), **Hear it ↓** below `lg` (scrolls to the deck), and **Start fresh**. Loading and broken-link (`role="alert"`) variants use the same frame. Accent-soft gradient on `surface-1`, `accent-line` border. |
+| Recent mixes drawer (`MixesDrawer`) | Header button "Mixes" with a count badge (icon only below `sm`). Native modal `<dialog>`: focus moves in and returns, Esc and backdrop click close, the page is inert. Right-side panel (26 rem) on `sm+`, bottom sheet with a handle on phones (max 85 dvh, safe-area padding). Rows: mood dot + label, `BPM · key` in mono, quoted snippet, "You shared / Opened · time"; per-row Copy link and Remove (44 px). "Clear list" asks for confirmation inline. |
+
+### 10.2 Behaviour
+
+- A streamed analysis renders at `validated`; the track fills in when `track` / `done` arrives (or by polling, as in M2).
+- Opening `/mix/:id` paints in the mix's mood immediately (the server sets `<html data-mood>`), restores telemetry,
+  synth tempo and knobs and the track, and does not scroll or move focus. The quote caption reads "From the shared
+  text"; telemetry shows "from a shared mix" instead of latency. A new analysis or Remix leaves shared mode.
+- Esc closes the drawer first (native dialog), then errors, the GIF and the How-it-works panel.
