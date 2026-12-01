@@ -1,0 +1,83 @@
+/*
+ * Design tokens (docs/DESIGN_SYSTEM.md §2).
+ * Constant dark reading surface; the detected mood only changes the accent,
+ * its soft tint and the ambient glow. Contrast for every pair is listed in §2.2.
+ */
+
+@property --accent      { syntax: '<color>'; inherits: true; initial-value: #E879F9; }
+@property --accent-text { syntax: '<color>'; inherits: true; initial-value: #F0A6FB; }
+@property --accent-soft { syntax: '<color>'; inherits: true; initial-value: #36243F; }
+@property --glow        { syntax: '<color>'; inherits: true; initial-value: #361D3D; }
+
+:root {
+  color-scheme: dark;
+
+  --bg: #0B0D12;
+  --surface-1: #12151C;
+  --surface-2: #191D26;
+  --surface-3: #222733;
+  --border: #2C3240;
+  --border-control: #646D80;
+  --led-off: #2A303C;
+
+  --text: #F3F4F6;
+  --text-muted: #B4BAC6;
+  --text-subtle: #8A92A3;
+
+  --focus: #E8EAEE;
+  --danger: #FF8A80;
+  --danger-soft: #39262C;
+  --ok: #7EE0A1;
+  --warn: #F5C542;
+  --on-accent: #0B0D12;
+
+  --accent-line: color-mix(in srgb, var(--accent) 45%, var(--surface-2));
+
+  --ease-standard: cubic-bezier(.2, 0, 0, 1);
+  --ease-exit: cubic-bezier(.4, 0, 1, 1);
+  --dur-fast: 120ms;
+  --dur-base: 200ms;
+  --dur-slow: 400ms;
+  --dur-mood: 700ms;
+
+  transition:
+    --accent var(--dur-mood) var(--ease-standard),
+    --accent-text var(--dur-mood) var(--ease-standard),
+    --accent-soft var(--dur-mood) var(--ease-standard),
+    --glow var(--dur-mood) var(--ease-standard);
+}
+
+:root[data-mood="joy"]      { --accent: #F5C542; --accent-text: #F7D06A; --accent-soft: #38352A; --glow: #352E1B; }
+:root[data-mood="love"]     { --accent: #FF6B9A; --accent-text: #FF8DB1; --accent-soft: #392836; --glow: #371E2A; }
+:root[data-mood="sadness"]  { --accent: #5B9DFF; --accent-text: #86B7FF; --accent-soft: #222F44; --glow: #19273D; }
+:root[data-mood="anger"]    { --accent: #FF5A4E; --accent-text: #FF8A80; --accent-soft: #39262C; --glow: #371B1D; }
+:root[data-mood="fear"]     { --accent: #A78BFA; --accent-text: #BFAAFC; --accent-soft: #2D2C44; --glow: #27243C; }
+:root[data-mood="surprise"] { --accent: #22D3EE; --accent-text: #5EE3F5; --accent-soft: #1A3642; --glow: #0F313A; }
+:root[data-mood="disgust"]  { --accent: #9CCB3B; --accent-text: #B5DA6A; --accent-soft: #2B3529; --glow: #252F19; }
+:root[data-mood="neutral"]  { --accent: #9AA4B2; --accent-text: #B8C0CB; --accent-soft: #2B303A; --glow: #25282F; }
+/* Brand accent before the first result, so the idle page is not greyscale. Not a mood. */
+:root[data-mood="idle"],
+:root:not([data-mood])      { --accent: #E879F9; --accent-text: #F0A6FB; --accent-soft: #36243F; --glow: #361D3D; }
+
+/*
+ * Per-element mood scope: history rows and preset chips show *their own* mood
+ * colour without touching the page accent. Same values as above.
+ */
+[data-mood-scope="joy"]      { --m: #F5C542; --m-text: #F7D06A; --m-soft: #38352A; }
+[data-mood-scope="love"]     { --m: #FF6B9A; --m-text: #FF8DB1; --m-soft: #392836; }
+[data-mood-scope="sadness"]  { --m: #5B9DFF; --m-text: #86B7FF; --m-soft: #222F44; }
+[data-mood-scope="anger"]    { --m: #FF5A4E; --m-text: #FF8A80; --m-soft: #39262C; }
+[data-mood-scope="fear"]     { --m: #A78BFA; --m-text: #BFAAFC; --m-soft: #2D2C44; }
+[data-mood-scope="surprise"] { --m: #22D3EE; --m-text: #5EE3F5; --m-soft: #1A3642; }
+[data-mood-scope="disgust"]  { --m: #9CCB3B; --m-text: #B5DA6A; --m-soft: #2B3529; }
+[data-mood-scope="neutral"]  { --m: #9AA4B2; --m-text: #B8C0CB; --m-soft: #2B303A; }
+
+@media (prefers-reduced-motion: reduce) {
+  :root { transition: none; }
+  *, *::before, *::after {
+    animation-duration: .01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: .01ms !important;
+    scroll-behavior: auto !important;
+  }
+}

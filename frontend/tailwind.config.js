@@ -1,21 +1,56 @@
+import plugin from 'tailwindcss/plugin';
+
 /** @type {import('tailwindcss').Config} */
 export default {
-  content: ["./index.html","./src/**/*.{ts,tsx}"],
-  theme: { 
+  content: ['./index.html', './src/**/*.{ts,tsx}'],
+  theme: {
     extend: {
-      animation: {
-        'fadeIn': 'fadeIn 0.5s ease-out',
-        'pulse': 'pulse 2s cubic-bezier(0.4, 0, 0.6, 1) infinite',
-        'bounce': 'bounce 1s infinite',
-        'spin': 'spin 1s linear infinite',
+      colors: {
+        bg: 'var(--bg)',
+        s1: 'var(--surface-1)',
+        s2: 'var(--surface-2)',
+        s3: 'var(--surface-3)',
+        line: 'var(--border)',
+        control: 'var(--border-control)',
+        fg: 'var(--text)',
+        muted: 'var(--text-muted)',
+        subtle: 'var(--text-subtle)',
+        accent: 'var(--accent)',
+        'accent-fg': 'var(--accent-text)',
+        'accent-soft': 'var(--accent-soft)',
+        'accent-line': 'var(--accent-line)',
+        'on-accent': 'var(--on-accent)',
+        focus: 'var(--focus)',
+        danger: 'var(--danger)',
+        'danger-soft': 'var(--danger-soft)',
+        ok: 'var(--ok)',
+        warn: 'var(--warn)',
       },
-      keyframes: {
-        fadeIn: {
-          '0%': { opacity: '0', transform: 'translateY(20px)' },
-          '100%': { opacity: '1', transform: 'translateY(0)' },
-        }
-      }
-    } 
+      fontFamily: {
+        display: ['"Space Grotesk Variable"', 'ui-sans-serif', 'system-ui', 'sans-serif'],
+        sans: [
+          '"Inter Variable"',
+          'ui-sans-serif',
+          'system-ui',
+          '-apple-system',
+          '"Segoe UI"',
+          'Roboto',
+          'sans-serif',
+        ],
+      },
+      borderRadius: { sm: '8px', md: '12px', lg: '16px', xl: '20px' },
+      transitionTimingFunction: {
+        standard: 'cubic-bezier(.2,0,0,1)',
+        exit: 'cubic-bezier(.4,0,1,1)',
+      },
+      transitionDuration: { fast: '120ms', base: '200ms', slow: '400ms' },
+      maxWidth: { page: '1200px' },
+    },
   },
-  plugins: [],
-}
+  plugins: [
+    plugin(({ addVariant }) => {
+      // Touch-first sizing: `coarse:min-h-[44px]`
+      addVariant('coarse', '@media (pointer: coarse)');
+    }),
+  ],
+};

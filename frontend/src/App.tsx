@@ -1,162 +1,278 @@
-import { useEffect, useState } from "react";
-import { analyze, history } from "./api";
-import MoodInput from "./components/MoodInput";
-import ResultCard from "./components/ResultCard";
-import HistoryList from "./components/HistoryList";
-import { getEmotionTheme } from "./utils/emotionThemes";
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import AppHeader from './components/AppHeader';
+import Composer from './components/Composer';
+import Deck from './components/Deck';
+import ErrorPanel from './components/ErrorPanel';
+import HistoryPanel from './components/HistoryPanel';
+import PresetChips from './components/PresetChips';
+import StatusLine from './components/StatusLine';
+import { useHotkeys } from './hooks/useHotkeys';
+import { usePrefersReducedMotion } from './hooks/useMediaQuery';
+import { useMoodDj } from './hooks/useMoodDj';
+import { normalizeMood, type PageMood } from './lib/moods';
+import { isMac } from './lib/platform';
 
-type AnalyzeRes = {
-  session_id: string;
-  emotion: string;
-  confidence: number;
-  track?: { 
-    track_name: string; 
-    artist: string; 
-    youtube_url?: string; 
-    youtube_music_url?: string;
-    embed_url?: string;
-    thumbnail?: string;
-    video_id?: string;
-  };
-  meme_url?: string;
-};
+const REPO_URL = 'https://github.com/aryan1429/Text-MoodDJ';
+
+function focusAtEnd(el: HTMLTextAreaElement | null) {
+  if (!el) return;
+  el.focus();
+  const end = el.value.length;
+  el.setSelectionRange(end, end);
+}
 
 export default function App() {
-  const [loading, setLoading] = useState(false);
-  const [res, setRes] = useState<AnalyzeRes|null>(null);
-  const [hist, setHist] = useState<Array<{id: number; text: string; emotion: string; created_at: string}>>([]);
-  const [currentEmotion, setCurrentEmotion] = useState<string>('neutral');
+  const { state, busy, analyze, retry, dismissError, refreshHistory } = useMoodDj();
+  const { phase, result, resultText, resultSeq, error } = state;
 
-  async function runAnalyze(text: string) {
-    setLoading(true);
-    setRes(null); // Clear previous result immediately
-    try {
-      const data = await analyze(text);
-      setRes(data);
-      setCurrentEmotion(data.emotion);
-      const h = await history();
-      setHist(h.items || []);
-    } finally {
-      setLoading(false);
-    }
-  }
+  const [text, setText] = useState('');
+  /** The user's own text, saved when a preset / history row / re-roll replaced it. */
+  const [savedDraft, setSavedDraft] = useState<string | null>(null);
+  /** Last text put into the composer by a preset / history row (not typed by the user). */
+  const injectedRef = useRef<string | null>(null);
+  const [invalid, setInvalid] = useState(false);
+  const [howOpen, setHowOpen] = useState(false);
+  // Player / GIF state belongs to one result: it resets when resultSeq changes.
+  const [playingSeq, setPlayingSeq] = useState<number | null>(null);
+  const [gifSeq, setGifSeq] = useState<number | null>(null);
+  const playing = playingSeq === resultSeq && !!result;
+  const gifOpen = gifSeq === resultSeq && !!result;
 
+  const textareaRef = useRef<HTMLTextAreaElement>(null);
+  const deckHeadingRef = useRef<HTMLHeadingElement>(null);
+  const retryRef = useRef<HTMLButtonElement>(null);
+  const reducedMotion = usePrefersReducedMotion();
+  const modKey = useMemo(() => (isMac() ? '⌘' : 'Ctrl'), []);
+
+  const mood: PageMood = result ? normalizeMood(result.emotion) : 'idle';
+  const trimmedText = text.trim();
+  // The deck's result no longer describes what is in the composer.
+  const stale = !!result && (phase === 'error' || (trimmedText !== '' && trimmedText !== resultText));
+
+  // Mood accent lives on <html> so the glow, deck and CTA all cross-fade together.
+  // It only changes on success; analyzing and errors keep the previous mood.
+  // Before the first result the brand accent ("idle") is used.
   useEffect(() => {
-    history().then((h)=> setHist(h.items || []));
-  }, []);
+    document.documentElement.dataset.mood = mood;
+  }, [mood]);
 
-  const theme = getEmotionTheme(currentEmotion);
+  const run = useCallback(
+    (raw: string) => {
+      const t = raw.trim();
+      if (!t || busy) return;
+      setInvalid(false);
+      void analyze(t);
+    },
+    [analyze, busy],
+  );
+
+  const runFromElsewhere = useCallback(
+    (t: string) => {
+      if (busy) return;
+      // Presets, history rows and "Spin another" replace the composer text. Keep the
+      // user's own unsent words so one stray tap can't lose a pasted lyric. While a
+      // draft is already saved, the composer holds injected text, so don't overwrite it.
+      const current = text.trim();
+      const ownText = current !== '' && current !== resultText && current !== injectedRef.current;
+      if (savedDraft == null && ownText && current !== t.trim()) {
+        setSavedDraft(text);
+      }
+      injectedRef.current = t.trim();
+      setText(t);
+      run(t);
+    },
+    [busy, run, text, resultText, savedDraft],
+  );
+
+  const restoreDraft = useCallback(() => {
+    if (savedDraft == null) return;
+    setText(savedDraft);
+    setSavedDraft(null);
+    setInvalid(false);
+    // Wait for the textarea to receive the restored value before placing the caret.
+    window.requestAnimationFrame(() => focusAtEnd(textareaRef.current));
+  }, [savedDraft]);
+
+  // After a new result: on narrow layouts bring the Deck into view and move focus
+  // to its heading; on desktop focus stays in the composer (the live region announces).
+  const lastHandledSeq = useRef(0);
+  useEffect(() => {
+    if (resultSeq === 0 || resultSeq === lastHandledSeq.current) return;
+    lastHandledSeq.current = resultSeq;
+    if (window.matchMedia('(min-width: 1024px)').matches) return;
+    const h = deckHeadingRef.current;
+    if (!h) return;
+    const deck = h.closest('section') ?? h;
+    const top = deck.getBoundingClientRect().top;
+    if (top < 0 || top > window.innerHeight * 0.6) {
+      deck.scrollIntoView({ block: 'start', behavior: reducedMotion ? 'auto' : 'smooth' });
+    }
+    h.focus({ preventScroll: true });
+  }, [resultSeq, reducedMotion]);
+
+  /** "See result" link under the CTA (narrow layouts): jump to the deck heading. */
+  const seeResult = useCallback(() => {
+    const h = deckHeadingRef.current;
+    if (!h) return;
+    (h.closest('section') ?? h).scrollIntoView({ block: 'start', behavior: reducedMotion ? 'auto' : 'smooth' });
+    h.focus({ preventScroll: true });
+  }, [reducedMotion]);
+
+  // Error focus rules (DESIGN_SYSTEM §6.6).
+  useEffect(() => {
+    if (!error) return;
+    if (error.kind === 'empty') {
+      setInvalid(true);
+      textareaRef.current?.focus();
+      return;
+    }
+    const active = document.activeElement;
+    if (active instanceof HTMLButtonElement && active.type === 'submit') {
+      retryRef.current?.focus();
+    }
+  }, [error]);
+
+  useHotkeys({
+    onSlash: () => {
+      textareaRef.current?.scrollIntoView({ block: 'center', behavior: reducedMotion ? 'auto' : 'smooth' });
+      focusAtEnd(textareaRef.current);
+    },
+    onEscape: () => {
+      if (error) {
+        dismissError();
+        return true;
+      }
+      if (gifOpen) {
+        setGifSeq(null);
+        return true;
+      }
+      if (howOpen) {
+        setHowOpen(false);
+        return true;
+      }
+      return false;
+    },
+  });
 
   return (
-    <div 
-      className="min-h-screen transition-all duration-1000"
-      style={{ 
-        backgroundImage: theme.background,
-        backgroundAttachment: 'fixed',
-        backgroundRepeat: 'no-repeat',
-        backgroundSize: 'cover'
-      }}
-    >
-      <div className="max-w-4xl mx-auto p-6 flex flex-col gap-6">
-        {/* Enhanced Header */}
-        <header className="pt-8 text-center">
-          <div className="flex items-center justify-center gap-4 mb-4">
-            <div className="text-6xl">{theme.icon}</div>
-            <div>
-              <h1 
-                className="text-4xl font-bold"
-                style={{ color: theme.text }}
-              >
-                TextMood DJ 🎧
-              </h1>
-              <p 
-                className="text-lg opacity-80"
-                style={{ color: theme.text }}
-              >
-                {theme.description} vibes detected ✨
-              </p>
-            </div>
-          </div>
-          <div 
-            className="text-base opacity-90 max-w-2xl mx-auto"
-            style={{ color: theme.text }}
-          >
-            Tell me how you feel through text; I'll analyze your emotions and find the perfect music & memes! 🎵😂
-          </div>
-        </header>
+    <>
+      <div className="ambient" aria-hidden="true" />
+      <a
+        href="#mood-text"
+        className="sr-only focus:not-sr-only focus:fixed focus:left-4 focus:top-3 focus:z-50 focus:rounded-md focus:bg-s3 focus:px-4 focus:py-3 focus:text-fg"
+      >
+        Skip to the text box
+      </a>
 
-        {/* Input Section */}
-        <div 
-          className="bg-white/20 backdrop-blur-md rounded-2xl p-6 shadow-xl border border-white/30"
-          style={{ 
-            backgroundColor: `${theme.secondary}20`,
-            borderColor: `${theme.primary}30`
-          }}
-        >
-          <MoodInput 
-            onSubmit={runAnalyze} 
-            loading={loading}
+      <AppHeader server={state.server} howOpen={howOpen} onToggleHow={() => setHowOpen((o) => !o)} modKey={modKey} />
+
+      <main
+        id="main"
+        className="mx-auto grid max-w-[720px] gap-4 px-4 pb-8 pt-2 sm:gap-6 sm:px-6 sm:pt-4 lg:max-w-page lg:grid-cols-12 lg:grid-rows-[auto_1fr] lg:items-start lg:gap-8 lg:px-8"
+      >
+        <h1 className="sr-only">Text Mood DJ: turn how you feel into a track</h1>
+
+        <div className="min-w-0 sm:panel sm:p-6 lg:col-span-5 lg:row-start-1">
+          <Composer
+            value={text}
+            onChange={(v) => {
+              setText(v);
+              setSavedDraft(null);
+              if (invalid && v.trim()) setInvalid(false);
+            }}
+            onSubmit={(t) => {
+              setSavedDraft(null);
+              run(t);
+            }}
+            phase={phase}
+            invalid={invalid}
+            onInvalid={() => setInvalid(true)}
+            resultText={resultText}
+            modKey={modKey}
+            textareaRef={textareaRef}
+          />
+
+          <div className="mt-4 grid gap-3">
+            <StatusLine phase={phase} startedAt={state.startedAt} result={result} onSeeResult={seeResult} />
+            {savedDraft != null && (
+              <p className="flex flex-wrap items-center gap-x-1 text-sm text-muted">
+                <span>Your own text was replaced.</span>
+                <button type="button" className="btn btn-text -ml-2 text-sm sm:ml-0" onClick={restoreDraft}>
+                  Restore your text
+                </button>
+              </p>
+            )}
+            {error && (
+              <ErrorPanel
+                error={error}
+                hasResult={!!result}
+                canRetry={!!state.lastText}
+                onRetry={retry}
+                onDismiss={() => {
+                  dismissError();
+                  focusAtEnd(textareaRef.current);
+                }}
+                retryRef={retryRef}
+              />
+            )}
+          </div>
+
+          <hr className="my-5 border-line" />
+
+          <PresetChips busy={busy} onPick={(p) => runFromElsewhere(p.text)} />
+        </div>
+
+        <div className="min-w-0 lg:col-span-7 lg:col-start-6 lg:row-span-2 lg:row-start-1">
+          <Deck
+            result={result}
+            resultText={resultText}
+            resultSeq={resultSeq}
+            phase={phase}
+            startedAt={state.startedAt}
+            stale={stale}
+            busy={busy}
+            playing={playing}
+            onPlay={() => setPlayingSeq(resultSeq)}
+            gifOpen={gifOpen}
+            onToggleGif={() => setGifSeq((s) => (s === resultSeq ? null : resultSeq))}
+            onRephrase={() => {
+              textareaRef.current?.scrollIntoView({ block: 'center', behavior: reducedMotion ? 'auto' : 'smooth' });
+              focusAtEnd(textareaRef.current);
+            }}
+            onSpinAgain={() => {
+              if (resultText) runFromElsewhere(resultText);
+            }}
+            headingRef={deckHeadingRef}
           />
         </div>
 
-        {/* Status Messages */}
-        {loading && (
-          <div 
-            className="text-center p-4 rounded-xl shadow-md"
-            style={{ 
-              backgroundColor: theme.secondary,
-              color: theme.accent 
-            }}
-          >
-            <div className="flex items-center justify-center gap-3">
-              <div className="animate-spin">🎯</div>
-              <span>Analyzing your emotions and finding the perfect vibe...</span>
-            </div>
-          </div>
-        )}
+        <div className="min-w-0 lg:col-span-5 lg:row-start-2">
+          <HistoryPanel
+            history={state.history}
+            currentText={resultText}
+            busy={busy}
+            onRerun={runFromElsewhere}
+            onRetry={() => void refreshHistory()}
+          />
+        </div>
+      </main>
 
-        {/* Results Section */}
-        {res && !loading && (
-          <div className="transform transition-all duration-500 animate-fadeIn">
-            <ResultCard
-              emotion={res.emotion}
-              confidence={res.confidence}
-              track={res.track}
-              meme_url={res.meme_url}
-            />
-          </div>
-        )}
-
-        {/* History Section */}
-        {hist.length > 0 && (
-          <div 
-            className="bg-white/10 backdrop-blur-md rounded-2xl p-6 shadow-xl border border-white/20"
-            style={{ 
-              backgroundColor: `${theme.secondary}15`,
-              borderColor: `${theme.primary}25`
-            }}
-          >
-            <div 
-              className="text-xl font-bold mb-4 flex items-center gap-2"
-              style={{ color: theme.accent }}
+      <footer className="mx-auto max-w-page px-4 pb-8 sm:px-6 lg:px-8">
+        <p className="meta flex flex-wrap items-center gap-x-2">
+          <span>Sessions are stored per device. Tracks via YouTube, GIFs via GIPHY.</span>
+          <span>
+            Built by Aryan Aligeti ·{' '}
+            <a
+              href={REPO_URL}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="inline-flex min-h-[44px] items-center text-muted underline decoration-line underline-offset-4 hover:text-fg"
             >
-              📊 Your Mood Journey
-            </div>
-            <HistoryList items={hist} />
-          </div>
-        )}
-
-        {/* Footer */}
-        <footer 
-          className="py-8 text-center text-sm opacity-70"
-          style={{ color: theme.text }}
-        >
-          <div className="space-y-2">
-            <div>🔒 Sessions are device-based and private</div>
-            <div>💡 Powered by AI emotion detection & YouTube Music</div>
-          </div>
-        </footer>
-      </div>
-    </div>
+              Source on GitHub<span className="sr-only"> (opens in new tab)</span>
+            </a>
+          </span>
+        </p>
+      </footer>
+    </>
   );
 }

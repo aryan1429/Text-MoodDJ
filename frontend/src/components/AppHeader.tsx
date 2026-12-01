@@ -1,0 +1,95 @@
+import type { ServerState } from '../hooks/useMoodDj';
+import { ChevronIcon, WaveMark } from './Icons';
+
+const SERVER_LABEL: Record<ServerState, { short: string; long: string }> = {
+  connecting: { short: 'Connecting', long: 'Connecting…' },
+  waking: { short: 'Waking', long: 'Waking up' },
+  online: { short: 'Online', long: 'Online' },
+  offline: { short: 'Offline', long: 'Offline' },
+};
+
+type Props = {
+  server: ServerState;
+  howOpen: boolean;
+  onToggleHow: () => void;
+  modKey: string;
+};
+
+export default function AppHeader({ server, howOpen, onToggleHow, modKey }: Props) {
+  const label = SERVER_LABEL[server];
+  return (
+    <header>
+      <div className="mx-auto flex h-14 max-w-page items-center gap-3 px-4 sm:h-16 sm:px-6 lg:px-8">
+        <a
+          href="#mood-text"
+          className="-ml-1 flex min-h-[44px] items-center gap-2 whitespace-nowrap rounded-md px-1 font-display text-[1.125rem] font-bold leading-none tracking-[-0.01em] text-fg"
+          onClick={(e) => {
+            e.preventDefault();
+            document.getElementById('mood-text')?.focus();
+          }}
+        >
+          <span className="text-accent transition-colors" aria-hidden="true">
+            <WaveMark size={22} />
+          </span>
+          Text Mood DJ
+        </a>
+
+        <div className="ml-auto flex items-center gap-2 sm:gap-3">
+          <p
+            className="flex min-h-[32px] items-center gap-2 rounded-full border border-line bg-s1 px-3 text-sm text-muted"
+            title={`Server: ${label.long}`}
+          >
+            <span className="lamp" data-state={server} aria-hidden="true" />
+            <span className="sr-only">Server status: </span>
+            <span className="max-[359px]:sr-only sm:hidden">{label.short}</span>
+            <span className="hidden sm:inline">{label.long}</span>
+          </p>
+          <button
+            type="button"
+            className="btn btn-ghost px-3 text-sm"
+            aria-expanded={howOpen}
+            aria-controls="how-it-works"
+            onClick={onToggleHow}
+          >
+            <span className="hidden sm:inline">How it works</span>
+            <span className="sm:hidden">About</span>
+            <ChevronIcon size={16} className={`transition-transform duration-base ${howOpen ? 'rotate-180' : ''}`} />
+          </button>
+        </div>
+      </div>
+
+      <div id="how-it-works" hidden={!howOpen} className="mx-auto max-w-page px-4 sm:px-6 lg:px-8">
+        <section aria-labelledby="how-title" className="panel mb-2 mt-1 grid gap-4 p-4 sm:grid-cols-[1fr_auto] sm:gap-8 sm:p-6">
+          <div className="max-w-[68ch]">
+            <h2 id="how-title" className="font-display text-[1.125rem] font-semibold text-fg">
+              How it works
+            </h2>
+            <p className="mt-2 text-muted">
+              Your text is matched against mood keywords on our server (a simple rule-based detector), which picks one
+              of 8 moods and a YouTube track for it. The deck highlights the word that triggered the mood. Detection is
+              keyword-based; there is no real confidence score. Mood profiles show the typical sound of each mood, not
+              something measured from your text. Your history is stored per device.
+            </p>
+          </div>
+          <div>
+            <h3 className="eyebrow">Shortcuts</h3>
+            <dl className="mt-3 grid grid-cols-[auto_1fr] gap-x-3 gap-y-2 text-sm text-muted">
+              <dt>
+                <kbd className="kbd">{modKey}</kbd> + <kbd className="kbd">Enter</kbd>
+              </dt>
+              <dd>Analyze</dd>
+              <dt>
+                <kbd className="kbd">/</kbd>
+              </dt>
+              <dd>Jump to the text box</dd>
+              <dt>
+                <kbd className="kbd">Esc</kbd>
+              </dt>
+              <dd>Dismiss an error or close panels</dd>
+            </dl>
+          </div>
+        </section>
+      </div>
+    </header>
+  );
+}

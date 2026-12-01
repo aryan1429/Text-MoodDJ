@@ -1,12 +1,37 @@
 <!doctype html>
-<html lang="en">
+<html lang="en" data-mood="idle">
   <head>
     <meta charset="UTF-8" />
-    <link rel="icon" type="image/svg+xml" href="/vite.svg" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>TextMood DJ 🎧</title>
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+    <title>Text Mood DJ: turn your mood into music</title>
+    <meta
+      name="description"
+      content="Type how you feel, paste lyrics or describe a vibe. Text Mood DJ reads the mood of your words and cues up a matching YouTube track."
+    />
+    <meta name="theme-color" content="#0B0D12" />
+    <meta name="color-scheme" content="dark" />
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+    <link rel="preconnect" href="https://text-mooddj.onrender.com" />
+
+    <meta property="og:type" content="website" />
+    <meta property="og:site_name" content="Text Mood DJ" />
+    <meta property="og:title" content="Text Mood DJ: turn your mood into music" />
+    <meta
+      property="og:description"
+      content="Type how you feel and get a mood readout plus a matching track."
+    />
+    <meta property="og:url" content="https://text-mood-dj.vercel.app/" />
+    <meta property="og:image" content="https://text-mood-dj.vercel.app/og.png" />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta property="og:image:alt" content="Text Mood DJ: a dark DJ-booth interface showing a detected mood and a track" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="twitter:title" content="Text Mood DJ: turn your mood into music" />
+    <meta name="twitter:description" content="Type how you feel and get a mood readout plus a matching track." />
+    <meta name="twitter:image" content="https://text-mood-dj.vercel.app/og.png" />
   </head>
   <body>
+    <noscript>Text Mood DJ needs JavaScript to analyze your mood.</noscript>
     <div id="root"></div>
     <script type="module" src="/src/main.tsx"></script>
   </body>
