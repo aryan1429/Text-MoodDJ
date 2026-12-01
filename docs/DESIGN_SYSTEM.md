@@ -539,3 +539,31 @@ type State = {
 - An entity-encoded title renders as `&`.
 - With `emulateMediaFeatures([{name:'prefers-reduced-motion', value:'reduce'}])`, no running CSS animations are reported by `document.getAnimations()` beyond zero-length ones.
 - Contrast spot check: the computed colours of the mood name, chips and CTA match the §2.2 tokens.
+
+---
+
+## 9. Milestone 2: mood engine, live mix and telemetry
+
+M2 replaces the legacy keyword call with the app's own API (Vercel functions in `frontend/api`, contract in `frontend/shared/schema.ts`). Principle §1.3 still holds: everything shown is either measured from the text or labelled as derived.
+
+### 9.1 Data
+- `POST /api/analyze-mood` returns mood, valence, energy, tempo, key, genre tags, synth preset, a short reasoning summary, `engine` (`groq-llm` or `heuristic`), `latency_ms`, `cached`, and `signals` (keywords, negations, intensity). The client parses every response with the same zod schema the server validates with.
+- The YouTube track comes from the legacy server (server-to-server, seeded by mood, so the user's words never reach it). When it is asleep the analysis returns `track_status: "pending"` and the client polls `GET /api/track?mood=` for up to 75 s.
+- History is local (`localStorage`, last 10, re-running a text moves it to the top).
+
+### 9.2 Typography addition
+- **JetBrains Mono Variable** (`@fontsource-variable/jetbrains-mono`) for metrics only: `.metric` (tabular, slashed zero) and `.badge`. Tailwind `font-mono`.
+
+### 9.3 Motion addition
+- `--ease-spring: cubic-bezier(.34,1.56,.64,1)`, `--dur-spring: 420ms` for hardware controls settling (knob cap and arc, fader, telemetry meters). Transitions are off while dragging and under reduced motion (global rule).
+- The visualizer canvas animates only while the mix plays, the tab is visible and reduced motion is off; otherwise it shows a flat line and a caption.
+
+### 9.4 Components
+| Component | Notes |
+|---|---|
+| Readout | Mood name, the user's text with every engine keyword wrapped in `<mark>` (whole-word, case-insensitive, `shared/highlight.ts`), "Why:" reasoning summary. |
+| Live mix (`SynthDeck`) | 64 px pill Play/Stop (label changes, no `aria-pressed`), visualizer, Volume fader, Tone and Drive knobs, Tempo slider with ±2 BPM buttons and "Reset to N". All controls are `role="slider"` with `aria-valuenow`/`aria-valuetext`, arrows, PageUp/PageDown, Home/End, ≥44 px targets. Starting the mix stops the YouTube player and vice versa. |
+| Mood telemetry | Bipolar valence meter (fills left or right from a centre tick), energy meter, Tempo/Key/Preset tiles, genre tags, engine badge (accent tint for Groq LLM, neutral for Heuristic), latency, cached/fresh, negations, intensity. Meters are `role="meter"`. |
+| Matching track | M1 facade plus `loading` / `waking` (elapsed seconds, "the live mix already works") / `error` (Try again) states. "Spin another" fetches a new pick for the same mood without re-analyzing. |
+
+Deck order below `xl`: readout → live mix → track → telemetry → GIF. On `xl`: readout | telemetry, then live mix, track and GIF full width.

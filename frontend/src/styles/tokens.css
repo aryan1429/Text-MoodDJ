@@ -35,6 +35,9 @@
 
   --ease-standard: cubic-bezier(.2, 0, 0, 1);
   --ease-exit: cubic-bezier(.4, 0, 1, 1);
+  /* Slight overshoot for hardware controls (knobs, faders, meters) settling into place. */
+  --ease-spring: cubic-bezier(.34, 1.56, .64, 1);
+  --dur-spring: 420ms;
   --dur-fast: 120ms;
   --dur-base: 200ms;
   --dur-slow: 400ms;

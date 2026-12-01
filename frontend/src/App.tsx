@@ -9,7 +9,8 @@ import StatusLine from './components/StatusLine';
 import { useHotkeys } from './hooks/useHotkeys';
 import { usePrefersReducedMotion } from './hooks/useMediaQuery';
 import { useMoodDj } from './hooks/useMoodDj';
-import { normalizeMood, type PageMood } from './lib/moods';
+import { useSynth } from './audio/useSynth';
+import type { PageMood } from './lib/moods';
 import { isMac } from './lib/platform';
 
 const REPO_URL = 'https://github.com/aryan1429/Text-MoodDJ';
@@ -22,8 +23,9 @@ function focusAtEnd(el: HTMLTextAreaElement | null) {
 }
 
 export default function App() {
-  const { state, busy, analyze, retry, dismissError, refreshHistory } = useMoodDj();
+  const { state, busy, analyze, retry, dismissError, spinTrack } = useMoodDj();
   const { phase, result, resultText, resultSeq, error } = state;
+  const synth = useSynth(result, resultSeq);
 
   const [text, setText] = useState('');
   /** The user's own text, saved when a preset / history row / re-roll replaced it. */
@@ -44,7 +46,7 @@ export default function App() {
   const reducedMotion = usePrefersReducedMotion();
   const modKey = useMemo(() => (isMac() ? '⌘' : 'Ctrl'), []);
 
-  const mood: PageMood = result ? normalizeMood(result.emotion) : 'idle';
+  const mood: PageMood = result ? result.mood : 'idle';
   const trimmedText = text.trim();
   // The deck's result no longer describes what is in the composer.
   const stale = !!result && (phase === 'error' || (trimmedText !== '' && trimmedText !== resultText));
@@ -69,7 +71,7 @@ export default function App() {
   const runFromElsewhere = useCallback(
     (t: string) => {
       if (busy) return;
-      // Presets, history rows and "Spin another" replace the composer text. Keep the
+      // Presets and history rows replace the composer text. Keep the
       // user's own unsent words so one stray tap can't lose a pasted lyric. While a
       // draft is already saved, the composer holds injected text, so don't overwrite it.
       const current = text.trim();
@@ -164,7 +166,13 @@ export default function App() {
         Skip to the text box
       </a>
 
-      <AppHeader server={state.server} howOpen={howOpen} onToggleHow={() => setHowOpen((o) => !o)} modKey={modKey} />
+      <AppHeader
+        server={state.server}
+        engines={state.engines}
+        howOpen={howOpen}
+        onToggleHow={() => setHowOpen((o) => !o)}
+        modKey={modKey}
+      />
 
       <main
         id="main"
@@ -193,7 +201,7 @@ export default function App() {
           />
 
           <div className="mt-4 grid gap-3">
-            <StatusLine phase={phase} startedAt={state.startedAt} result={result} onSeeResult={seeResult} />
+            <StatusLine phase={phase} startedAt={state.startedAt} result={result} track={state.track} onSeeResult={seeResult} />
             {savedDraft != null && (
               <p className="flex flex-wrap items-center gap-x-1 text-sm text-muted">
                 <span>Your own text was replaced.</span>
@@ -231,8 +239,15 @@ export default function App() {
             startedAt={state.startedAt}
             stale={stale}
             busy={busy}
+            track={state.track}
             playing={playing}
-            onPlay={() => setPlayingSeq(resultSeq)}
+            onPlay={() => {
+              synth.stop();
+              setPlayingSeq(resultSeq);
+            }}
+            synth={synth}
+            onSynthStart={() => setPlayingSeq(null)}
+            reducedMotion={reducedMotion}
             gifOpen={gifOpen}
             onToggleGif={() => setGifSeq((s) => (s === resultSeq ? null : resultSeq))}
             onRephrase={() => {
@@ -240,7 +255,8 @@ export default function App() {
               focusAtEnd(textareaRef.current);
             }}
             onSpinAgain={() => {
-              if (resultText) runFromElsewhere(resultText);
+              setPlayingSeq(null);
+              spinTrack();
             }}
             headingRef={deckHeadingRef}
           />
@@ -252,14 +268,13 @@ export default function App() {
             currentText={resultText}
             busy={busy}
             onRerun={runFromElsewhere}
-            onRetry={() => void refreshHistory()}
           />
         </div>
       </main>
 
       <footer className="mx-auto max-w-page px-4 pb-8 sm:px-6 lg:px-8">
         <p className="meta flex flex-wrap items-center gap-x-2">
-          <span>Sessions are stored per device. Tracks via YouTube, GIFs via GIPHY.</span>
+          <span>History stays on this device. The live mix is generated in your browser. Tracks via YouTube, GIFs via GIPHY.</span>
           <span>
             Built by Aryan Aligeti ·{' '}
             <a

@@ -1,4 +1,4 @@
-import type { ServerState } from '../hooks/useMoodDj';
+import type { EngineInfo, ServerState } from '../hooks/useMoodDj';
 import { ChevronIcon, WaveMark } from './Icons';
 
 const SERVER_LABEL: Record<ServerState, { short: string; long: string }> = {
@@ -10,13 +10,20 @@ const SERVER_LABEL: Record<ServerState, { short: string; long: string }> = {
 
 type Props = {
   server: ServerState;
+  engines: EngineInfo;
   howOpen: boolean;
   onToggleHow: () => void;
   modKey: string;
 };
 
-export default function AppHeader({ server, howOpen, onToggleHow, modKey }: Props) {
+export default function AppHeader({ server, engines, howOpen, onToggleHow, modKey }: Props) {
   const label = SERVER_LABEL[server];
+  const engineNow =
+    engines == null
+      ? null
+      : engines.llm
+        ? 'Right now the language model is configured, with the lexicon as backup.'
+        : 'Right now no language model is configured, so the keyword lexicon answers.';
   return (
     <header>
       <div className="mx-auto flex h-14 max-w-page items-center gap-3 px-4 sm:h-16 sm:px-6 lg:px-8">
@@ -37,10 +44,10 @@ export default function AppHeader({ server, howOpen, onToggleHow, modKey }: Prop
         <div className="ml-auto flex items-center gap-2 sm:gap-3">
           <p
             className="flex min-h-[32px] items-center gap-2 rounded-full border border-line bg-s1 px-3 text-sm text-muted"
-            title={`Server: ${label.long}`}
+            title={`Mood API: ${label.long}${engines ? (engines.llm ? ' · Groq LLM engine' : ' · heuristic engine') : ''}`}
           >
             <span className="lamp" data-state={server} aria-hidden="true" />
-            <span className="sr-only">Server status: </span>
+            <span className="sr-only">Mood API status: </span>
             <span className="max-[359px]:sr-only sm:hidden">{label.short}</span>
             <span className="hidden sm:inline">{label.long}</span>
           </p>
@@ -65,10 +72,16 @@ export default function AppHeader({ server, howOpen, onToggleHow, modKey }: Prop
               How it works
             </h2>
             <p className="mt-2 text-muted">
-              Your text is matched against mood keywords on our server (a simple rule-based detector), which picks one
-              of 8 moods and a YouTube track for it. The deck highlights the word that triggered the mood. Detection is
-              keyword-based; there is no real confidence score. Mood profiles show the typical sound of each mood, not
-              something measured from your text. Your history is stored per device.
+              Our server reads your text with one of two engines: a language model hosted on Groq when one is
+              configured, or a deterministic keyword lexicon that handles negation (&ldquo;not happy&rdquo;),
+              intensifiers and emphasis. Either way you get one of 8 moods plus valence, energy, tempo, key and a synth
+              preset; the engine badge says which one answered, and the deck highlights the words that set the mood.
+              {engineNow && <> {engineNow}</>}
+            </p>
+            <p className="mt-2 text-muted">
+              Press Play and those numbers drive a synth generated live in your browser. A matching YouTube track comes
+              from our original server, which naps when idle and can take up to a minute to wake. Your words are not
+              sent to it. History stays on this device.
             </p>
           </div>
           <div>

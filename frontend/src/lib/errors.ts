@@ -1,6 +1,7 @@
 import { isAxiosError } from 'axios';
+import { ResponseShapeError } from '../api';
 
-export type UiErrorKind = 'network' | 'timeout' | 'empty' | 'server' | 'unknown';
+export type UiErrorKind = 'network' | 'timeout' | 'empty' | 'rate' | 'server' | 'unknown';
 
 export type UiError = {
   kind: UiErrorKind;
@@ -16,38 +17,48 @@ export class ClientTimeoutError extends Error {
   }
 }
 
-/** Maps an axios / timeout error to plain-language copy (DESIGN_SYSTEM §6.6). */
+const TIMEOUT: UiError = {
+  kind: 'timeout',
+  title: 'The DJ is taking too long',
+  body: "The mood engine didn't answer in time. Retry usually works.",
+};
+
+/** Maps an axios / timeout / schema error to plain-language copy (DESIGN_SYSTEM §6.6). */
 export function classifyError(err: unknown): UiError {
-  if (err instanceof ClientTimeoutError) {
+  if (err instanceof ClientTimeoutError) return TIMEOUT;
+  if (err instanceof ResponseShapeError) {
     return {
-      kind: 'timeout',
-      title: 'The DJ is taking too long',
-      body: "The server didn't answer in 90 seconds. Retry usually works once it's awake.",
+      kind: 'server',
+      title: 'The DJ sent something odd',
+      body: 'The server answered in an unexpected format. Retry in a moment.',
     };
   }
   if (isAxiosError(err)) {
-    if (err.code === 'ECONNABORTED' || err.code === 'ETIMEDOUT') {
-      return {
-        kind: 'timeout',
-        title: 'The DJ is taking too long',
-        body: "The server didn't answer in time. Retry usually works once it's awake.",
-      };
-    }
+    if (err.code === 'ECONNABORTED' || err.code === 'ETIMEDOUT') return TIMEOUT;
     const res = err.response;
     if (!res) {
       return {
         kind: 'network',
         title: "Can't reach the DJ",
-        body: 'Check your connection, then retry. The server may still be starting.',
+        body: 'Check your connection, then retry.',
       };
     }
+    const detail = (res.data as { detail?: unknown; retry_after_s?: unknown } | undefined)?.detail;
     if (res.status === 400) {
-      const detail = (res.data as { detail?: unknown } | undefined)?.detail;
       return {
         kind: 'empty',
         title: 'Nothing to analyze',
-        body: typeof detail === 'string' && detail !== 'text is required' ? detail : 'Type a few words first.',
+        body: typeof detail === 'string' && detail ? detail : 'Type a few words first.',
         status: 400,
+      };
+    }
+    if (res.status === 429) {
+      const after = Number((res.data as { retry_after_s?: unknown } | undefined)?.retry_after_s ?? res.headers?.['retry-after']);
+      return {
+        kind: 'rate',
+        title: 'Easy on the decks',
+        body: `Too many requests in a row. Try again in ${Number.isFinite(after) && after > 0 ? `${after} s` : 'a few seconds'}.`,
+        status: 429,
       };
     }
     if (res.status >= 500) {

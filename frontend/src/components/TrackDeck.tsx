@@ -1,10 +1,12 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
-import type { Track } from '../api';
+import { useElapsedSeconds } from '../hooks/useElapsed';
+import type { TrackState } from '../hooks/useMoodDj';
 import { decodeEntities, isSearchUrl, safeHttpUrl, youtubeId } from '../lib/text';
-import { ExternalIcon, PlayIcon, SearchIcon, ShuffleIcon, WaveMark } from './Icons';
+import Equalizer from './Equalizer';
+import { ExternalIcon, PlayIcon, RetryIcon, SearchIcon, ShuffleIcon, WaveMark } from './Icons';
 
 type Props = {
-  track: Track | null;
+  state: TrackState;
   playing: boolean;
   onPlay: () => void;
   onSpinAgain: () => void;
@@ -34,9 +36,32 @@ function ExternalLink({ href, children, primary }: { href: string; children: Rea
   );
 }
 
-export default function TrackDeck({ track, playing, onPlay, onSpinAgain, busy }: Props) {
-  const [thumbFailed, setThumbFailed] = useState(false);
+/** Poster-sized placeholder while the track server answers (aria-hidden; the status line announces). */
+function PendingPoster({ state }: { state: TrackState }) {
+  const waking = state.phase === 'waking';
+  const s = useElapsedSeconds(waking ? state.startedAt : null);
+  return (
+    <div className="skeleton relative mt-3 aspect-video w-full rounded-md" aria-hidden="true">
+      <div className="absolute inset-0 flex flex-col items-center justify-center gap-2 p-4 text-center">
+        <p className="flex items-center gap-2 font-display text-lg font-semibold text-fg">
+          <Equalizer className="text-accent" />
+          {waking ? 'Waking up the track server…' : 'Finding a matching track…'}
+        </p>
+        {waking && (
+          <p className="text-sm text-muted">
+            <span className="metric">{s} s</span> · free server, up to a minute. The live mix already works.
+          </p>
+        )}
+      </div>
+    </div>
+  );
+}
+
+export default function TrackDeck({ state, playing, onPlay, onSpinAgain, busy }: Props) {
+  const track = state.track;
+  const [failedThumb, setFailedThumb] = useState<string | null>(null);
   const iframeRef = useRef<HTMLIFrameElement>(null);
+  const pending = state.phase === 'loading' || state.phase === 'waking';
 
   useEffect(() => {
     if (playing) iframeRef.current?.focus();
@@ -47,23 +72,47 @@ export default function TrackDeck({ track, playing, onPlay, onSpinAgain, busy }:
       <button
         type="button"
         className="btn btn-text"
-        onClick={onSpinAgain}
-        aria-disabled={busy || undefined}
+        onClick={() => {
+          if (!busy && !pending) onSpinAgain();
+        }}
+        aria-disabled={busy || pending || undefined}
         aria-describedby="spin-hint"
       >
         <ShuffleIcon size={16} />
         Spin another
       </button>
       <span id="spin-hint" className="meta">
-        Same text, new pick · adds to history
+        Same mood, new pick
       </span>
     </div>
   );
 
+  if (pending) {
+    return (
+      <div>
+        <h3 className="eyebrow">Matching track</h3>
+        <PendingPoster state={state} />
+      </div>
+    );
+  }
+
+  if (state.phase === 'error') {
+    return (
+      <div>
+        <h3 className="eyebrow">Matching track</h3>
+        <p className="mt-3 text-muted">Couldn't reach the track server. It may still be waking up.</p>
+        <button type="button" className="btn btn-ghost mt-3" onClick={onSpinAgain} aria-disabled={busy || undefined}>
+          <RetryIcon size={16} />
+          Try again
+        </button>
+      </div>
+    );
+  }
+
   if (!track) {
     return (
       <div>
-        <h3 className="eyebrow">Your track</h3>
+        <h3 className="eyebrow">Matching track</h3>
         <p className="mt-3 text-muted">No track this time. The DJ couldn't find one for this mood.</p>
         <div className="mt-2">{spin}</div>
       </div>
@@ -77,7 +126,7 @@ export default function TrackDeck({ track, playing, onPlay, onSpinAgain, busy }:
   const ytmUrl = safeHttpUrl(track.youtube_music_url);
   const search = isSearchUrl(track.youtube_url);
   const thumb = id ? `https://i.ytimg.com/vi/${id}/hqdefault.jpg` : safeHttpUrl(track.thumbnail);
-  const showThumb = !!thumb && !thumbFailed;
+  const showThumb = !!thumb && failedThumb !== thumb;
   // Starts with the visible text "Play here" (WCAG 2.5.3 label in name).
   const playLabel = `Play here: ${title}${artist ? ` by ${artist}` : ''}`;
   const embedSrc = id
@@ -86,7 +135,7 @@ export default function TrackDeck({ track, playing, onPlay, onSpinAgain, busy }:
 
   return (
     <div>
-      <h3 className="eyebrow">{playing ? 'Now playing' : 'Your track'}</h3>
+      <h3 className="eyebrow">{playing ? 'Now playing' : 'Matching track'}</h3>
 
       <div className="relative mt-3 aspect-video w-full overflow-hidden rounded-md bg-s3">
         {playing && embedSrc ? (
@@ -110,7 +159,7 @@ export default function TrackDeck({ track, playing, onPlay, onSpinAgain, busy }:
                 loading="lazy"
                 decoding="async"
                 className="h-full w-full object-cover"
-                onError={() => setThumbFailed(true)}
+                onError={() => setFailedThumb(thumb)}
               />
             ) : (
               <Placeholder />

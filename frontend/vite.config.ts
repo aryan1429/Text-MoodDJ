@@ -1,31 +1,19 @@
-import { defineConfig } from 'vite'
-import react from '@vitejs/plugin-react'
+import react from '@vitejs/plugin-react';
+import { defineConfig } from 'vite';
+import { apiDevPlugin } from './dev/apiDevPlugin';
 
 // https://vite.dev/config/
 export default defineConfig({
-  plugins: [react()],
+  plugins: [react(), apiDevPlugin()],
   css: {
-    postcss: './postcss.config.js'
+    postcss: './postcss.config.js',
   },
   server: {
     port: 5173,
     host: true,
-    // Reduce noise from extensions in console
-    fs: {
-      strict: false
-    }
   },
   build: {
     outDir: 'dist',
     sourcemap: true,
-    // Reduce bundle analyzer noise
-    rollupOptions: {
-      external: [],
-      output: {
-        manualChunks: undefined
-      }
-    }
   },
-  // Suppress some development warnings
-  logLevel: 'info'
-})
+});

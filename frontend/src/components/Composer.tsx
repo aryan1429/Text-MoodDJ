@@ -1,10 +1,11 @@
 import { useLayoutEffect, type FormEvent, type KeyboardEvent, type RefObject } from 'react';
+import { TEXT_MAX } from '../../shared/constants';
 import type { Phase } from '../hooks/useMoodDj';
 import Equalizer from './Equalizer';
 import { AlertIcon } from './Icons';
 
-export const MAX_CHARS = 1000;
-const SOFT_LIMIT = 900;
+const MAX_CHARS = TEXT_MAX;
+const SOFT_LIMIT = TEXT_MAX - 200;
 
 type Props = {
   value: string;
@@ -69,7 +70,7 @@ export default function Composer({
   const sameAsResult = !busy && !!resultText && trimmed === resultText;
   let label = 'Analyze mood';
   if (phase === 'analyzing') label = 'Analyzing…';
-  else if (phase === 'waking') label = 'Waking up the DJ…';
+  else if (phase === 'waking') label = 'Still analyzing…';
   else if (sameAsResult) label = 'Analyze again';
 
   const describedBy = ['mood-hint', 'mood-count', invalid ? 'mood-error' : null].filter(Boolean).join(' ');

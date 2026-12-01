@@ -1,23 +1,40 @@
-import type { AnalyzeResponse } from '../api';
-import { MOODS, normalizeMood } from './moods';
+import type { AnalyzeMoodResponse } from '../api';
+import type { TrackState } from '../hooks/useMoodDj';
+import { MOODS } from './moods';
 import { decodeEntities } from './text';
+
+function trackPart(track: TrackState): { said: string; short: string } {
+  const title = decodeEntities(track.track?.track_name);
+  switch (track.phase) {
+    case 'ready':
+      return title
+        ? { said: `Track ready: ${title}${/[.!?]$/.test(title) ? '' : '.'}`, short: 'track ready' }
+        : { said: 'No track found this time.', short: 'no track this time' };
+    case 'none':
+      return { said: 'No track found this time.', short: 'no track this time' };
+    case 'error':
+      return { said: "Couldn't reach the track server.", short: 'track server offline' };
+    case 'loading':
+    case 'waking':
+      return { said: 'Finding a track.', short: 'finding a track…' };
+    default:
+      return { said: '', short: '' };
+  }
+}
 
 /**
  * Sentence announced by the status live region after a successful analysis.
- * Mood and track title only: the backend's confidence number is random, so it
- * is never read out.
+ * Changes once more when the track arrives, so screen readers hear it too.
  */
-export function successMessage(result: AnalyzeResponse): string {
-  const mood = MOODS[normalizeMood(result.emotion)];
-  const head = `Mood: ${mood.label}.`;
-  const title = decodeEntities(result.track?.track_name);
-  if (!result.track || !title) return `${head} No track found this time.`;
-  return `${head} Track ready: ${title}${/[.!?]$/.test(title) ? '' : '.'}`;
+export function successMessage(result: AnalyzeMoodResponse, track: TrackState): string {
+  const mood = MOODS[result.mood];
+  const t = trackPart(track).said;
+  return `Mood: ${mood.label}. ${result.tempo_bpm} BPM in ${result.key_scale}.${t ? ` ${t}` : ''}`;
 }
 
 /** Short visible confirmation under the CTA (the deck shows the details). */
-export function successShort(result: AnalyzeResponse): string {
-  const mood = MOODS[normalizeMood(result.emotion)];
-  const hasTrack = !!result.track && !!decodeEntities(result.track.track_name);
-  return `${mood.label} · ${hasTrack ? 'track ready' : 'no track this time'}`;
+export function successShort(result: AnalyzeMoodResponse, track: TrackState): string {
+  const mood = MOODS[result.mood];
+  const t = trackPart(track).short;
+  return `${mood.label} · ${result.tempo_bpm} BPM${t ? ` · ${t}` : ''}`;
 }

@@ -68,3 +68,6 @@ build/
 # API Keys and secrets
 backend/.env
 frontend/.env
+
+# Vercel CLI
+.vercel/

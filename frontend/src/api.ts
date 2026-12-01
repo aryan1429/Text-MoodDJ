@@ -1,103 +1,57 @@
-import axios from "axios";
+import axios from 'axios';
+import type { MoodKey } from '../shared/constants';
+import {
+  AnalyzeMoodResponseSchema,
+  HealthResponseSchema,
+  TrackResponseSchema,
+  type AnalyzeMoodResponse,
+  type HealthResponse,
+  type TrackResponse,
+} from '../shared/schema';
 
-const API_BASE = import.meta.env.VITE_API_BASE || "http://localhost:8000";
+export type { AnalyzeMoodResponse, HealthResponse, TrackResponse } from '../shared/schema';
+export type { Track } from '../shared/schema';
 
-/** Hard backstop for hung sockets; the UI applies its own 90 s timeout first. */
-const NETWORK_TIMEOUT_MS = 95_000;
+/**
+ * The mood API lives next to the app (Vercel functions in /api), so the
+ * default base is same-origin. VITE_MOOD_API_BASE can point a local build at
+ * a deployed API.
+ */
+const API_BASE = (import.meta.env.VITE_MOOD_API_BASE ?? '').replace(/\/+$/, '');
+
+/** Hard backstop for hung sockets; the hook applies its own timeouts first. */
+const NETWORK_TIMEOUT_MS = 40_000;
 
 export const api = axios.create({
   baseURL: `${API_BASE}/api`,
-  withCredentials: true,
   timeout: NETWORK_TIMEOUT_MS,
 });
 
-/* ------------------------------------------------------------------ types */
-
-export type Track = {
-  track_name: string;
-  artist: string;
-  youtube_url?: string | null;
-  youtube_music_url?: string | null;
-  embed_url?: string | null;
-  thumbnail?: string | null;
-  description?: string | null;
-  published_at?: string | null;
-  video_id?: string | null;
-};
-
-export type AnalyzeResponse = {
-  session_id: string;
-  emotion: string;
-  /** 0–1. The live detector returns a value in a fixed band per mood. */
-  confidence: number;
-  track: Track | null;
-  meme_url: string | null;
-  quote: string | null;
-};
-
-export type HistoryItem = {
-  id?: number;
-  session_id?: string;
-  text: string;
-  emotion: string;
-  /** ISO timestamp from the server (UTC, may lack a `Z`). */
-  created_at: string;
-};
-
-export type HistoryResponse = {
-  session_id: string;
-  items: HistoryItem[];
-};
-
-/* ---------------------------------------------------------------- session */
-
-let pendingSession: Promise<string> | null = null;
-
-/**
- * Returns the device session id, creating one on first use.
- * The in-flight request is shared so two early callers (history on mount and a
- * fast first submit) never create two sessions.
- */
-export async function ensureSession(): Promise<string> {
-  const existing = localStorage.getItem("session_id");
-  if (existing) return existing;
-  if (!pendingSession) {
-    pendingSession = api
-      .get("/session")
-      .then((res) => {
-        const sid = res.data.session_id as string;
-        localStorage.setItem("session_id", sid);
-        return sid;
-      })
-      .finally(() => {
-        pendingSession = null;
-      });
+/** The server answered, but not with the shape the shared schema promises. */
+export class ResponseShapeError extends Error {
+  constructor(endpoint: string) {
+    super(`Unexpected response from ${endpoint}`);
+    this.name = 'ResponseShapeError';
   }
-  return pendingSession;
 }
 
-/* -------------------------------------------------------------- endpoints */
-
-export async function analyze(text: string): Promise<AnalyzeResponse> {
-  const sid = await ensureSession();
-  const res = await api.post<AnalyzeResponse>("/analyze", { text }, {
-    headers: { "X-Session-Id": sid }
-  });
-  return res.data;
+function parse<T>(schema: { safeParse(v: unknown): { success: true; data: T } | { success: false } }, data: unknown, endpoint: string): T {
+  const r = schema.safeParse(data);
+  if (!r.success) throw new ResponseShapeError(endpoint);
+  return r.data;
 }
 
-export async function history(): Promise<HistoryResponse> {
-  const sid = await ensureSession();
-  const res = await api.get<HistoryResponse>("/history", {
-    headers: { "X-Session-Id": sid }
-  });
-  return res.data;
+export async function analyzeMood(text: string, signal?: AbortSignal): Promise<AnalyzeMoodResponse> {
+  const res = await api.post('/analyze-mood', { text }, { signal });
+  return parse(AnalyzeMoodResponseSchema, res.data, '/api/analyze-mood');
 }
 
-/**
- * Warm-up ping of the health route (GET /). The free-tier server sleeps when
- * idle; hitting it on page load starts the wake-up before the first analysis.
- */
-export async function ping(): Promise<void> {
-  await axios.get(`${API_BASE}/`, { timeout: NETWORK_TIMEOUT_MS });
+export async function fetchTrack(mood: MoodKey, signal?: AbortSignal): Promise<TrackResponse> {
+  const res = await api.get('/track', { params: { mood }, signal, timeout: 12_000 });
+  return parse(TrackResponseSchema, res.data, '/api/track');
+}
+
+export async function health(): Promise<HealthResponse> {
+  const res = await api.get('/health', { timeout: 15_000 });
+  return parse(HealthResponseSchema, res.data, '/api/health');
 }

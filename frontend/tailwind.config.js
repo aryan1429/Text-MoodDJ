@@ -37,11 +37,13 @@ export default {
           'Roboto',
           'sans-serif',
         ],
+        mono: ['"JetBrains Mono Variable"', 'ui-monospace', 'SFMono-Regular', 'Menlo', 'Consolas', 'monospace'],
       },
       borderRadius: { sm: '8px', md: '12px', lg: '16px', xl: '20px' },
       transitionTimingFunction: {
         standard: 'cubic-bezier(.2,0,0,1)',
         exit: 'cubic-bezier(.4,0,1,1)',
+        spring: 'cubic-bezier(.34,1.56,.64,1)',
       },
       transitionDuration: { fast: '120ms', base: '200ms', slow: '400ms' },
       maxWidth: { page: '1200px' },

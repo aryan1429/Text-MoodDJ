@@ -9,7 +9,7 @@ type Props = {
   currentText: string | null;
   busy: boolean;
   onRerun: (text: string) => void;
-  onRetry: () => void;
+  onRetry?: () => void;
 };
 
 function useNow(intervalMs: number) {
@@ -52,7 +52,7 @@ export default function HistoryPanel({ history, currentText, busy, onRerun, onRe
       )}
       {status === 'loading' && <p className="sr-only">Loading history…</p>}
 
-      {status === 'error' && (
+      {status === 'error' && onRetry && (
         <div className="mt-3 flex flex-wrap items-center gap-x-3 gap-y-1">
           <p className="text-sm text-muted">Couldn't load history.</p>
           <button type="button" className="btn btn-text text-sm" onClick={onRetry}>
@@ -63,7 +63,7 @@ export default function HistoryPanel({ history, currentText, busy, onRerun, onRe
       )}
 
       {status === 'ready' && items.length === 0 && (
-        <p className="mt-3 text-sm text-muted">Your last 10 moods will show up here. Try an example above.</p>
+        <p className="mt-3 text-sm text-muted">Your last 10 moods will show up here, saved on this device only. Try an example above.</p>
       )}
 
       {status === 'ready' && items.length > 0 && (

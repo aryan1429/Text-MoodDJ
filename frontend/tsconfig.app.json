@@ -23,5 +23,6 @@
     "noImplicitAny": false,
     "strictNullChecks": true
   },
-  "include": ["src", "src/types"]
+  "include": ["src", "shared"],
+  "exclude": ["src/**/*.test.ts"]
 }

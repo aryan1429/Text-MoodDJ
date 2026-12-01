@@ -1,14 +1,15 @@
 import type { ReactNode } from 'react';
-import type { AnalyzeResponse } from '../api';
+import type { AnalyzeMoodResponse } from '../api';
 import { useElapsedSeconds } from '../hooks/useElapsed';
-import type { Phase } from '../hooks/useMoodDj';
+import type { Phase, TrackState } from '../hooks/useMoodDj';
 import { successMessage, successShort } from '../lib/messages';
 import Equalizer from './Equalizer';
 
 type Props = {
   phase: Phase;
   startedAt: number | null;
-  result: AnalyzeResponse | null;
+  result: AnalyzeMoodResponse | null;
+  track: TrackState;
   /** Scrolls to the deck heading (offered below lg, where the deck sits under the composer). */
   onSeeResult: () => void;
 };
@@ -28,7 +29,7 @@ function Elapsed({ since }: { since: number }) {
  * sentence is for screen readers only; sighted users get a one-line
  * confirmation, since the deck already shows the details.
  */
-export default function StatusLine({ phase, startedAt, result, onSeeResult }: Props) {
+export default function StatusLine({ phase, startedAt, result, track, onSeeResult }: Props) {
   let content: ReactNode = null;
   if (phase === 'analyzing') {
     content = (
@@ -41,17 +42,17 @@ export default function StatusLine({ phase, startedAt, result, onSeeResult }: Pr
     content = (
       <>
         <Equalizer className="mr-2 text-accent" />
-        <strong className="font-semibold text-fg">Waking up the DJ.</strong>{' '}
-        The free server naps when idle, so this can take up to a minute.
+        <strong className="font-semibold text-fg">Still working.</strong>{' '}
+        The mood engine is taking longer than usual.
       </>
     );
   } else if (phase === 'success' && result) {
     content = (
       <>
-        <span className="sr-only">{successMessage(result)}</span>
+        <span className="sr-only">{successMessage(result, track)}</span>
         <span aria-hidden="true">
           <span className="mr-1.5 font-semibold text-accent-fg">✓</span>
-          {successShort(result)}
+          {successShort(result, track)}
         </span>
       </>
     );
