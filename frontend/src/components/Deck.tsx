@@ -1,13 +1,16 @@
 import type { RefObject } from 'react';
+import type { MixState } from '../../shared/mix';
 import { findKeywordRanges, segmentText } from '../../shared/highlight';
 import type { AnalyzeMoodResponse } from '../api';
 import type { SynthState } from '../audio/useSynth';
 import { useElapsedSeconds } from '../hooks/useElapsed';
-import type { Phase, TrackState } from '../hooks/useMoodDj';
+import type { Phase, Pipeline, TrackState } from '../hooks/useMoodDj';
 import { MOOD_KEYS, MOODS } from '../lib/moods';
 import { safeHttpUrl } from '../lib/text';
 import Equalizer from './Equalizer';
 import MoodGif from './MoodGif';
+import ShareBar from './ShareBar';
+import StageTrail from './StageTrail';
 import SynthDeck from './SynthDeck';
 import Telemetry from './Telemetry';
 import TrackDeck from './TrackDeck';
@@ -35,6 +38,14 @@ type Props = {
   onRephrase: () => void;
   onSpinAgain: () => void;
   headingRef: RefObject<HTMLHeadingElement | null>;
+  /** Server-sent stages of the current / last analysis. */
+  pipeline: Pipeline | null;
+  /** Stages are still arriving (after the result showed, the track is being looked up). */
+  streaming: boolean;
+  origin: 'live' | 'shared';
+  /** Id of the shared mix on screen. */
+  sharedId: string | null;
+  onShared: (id: string, mix: MixState) => void;
 };
 
 function IdleDeck({ headingRef }: { headingRef: Props['headingRef'] }) {
@@ -92,7 +103,7 @@ function IdleDeck({ headingRef }: { headingRef: Props['headingRef'] }) {
  * Visible progress copy for the busy deck. aria-hidden: the StatusLine stays
  * the single live region, this only keeps the hero area from looking frozen.
  */
-function BusyCaption({ phase, startedAt, compact }: { phase: Phase; startedAt: number | null; compact?: boolean }) {
+function BusyCaption({ phase, startedAt, compact, pipeline }: { phase: Phase; startedAt: number | null; compact?: boolean; pipeline: Pipeline | null }) {
   const slow = phase === 'waking';
   const s = useElapsedSeconds(slow ? startedAt : null);
   if (compact) {
@@ -123,11 +134,14 @@ function BusyCaption({ phase, startedAt, compact }: { phase: Phase; startedAt: n
           <span className="metric">{s} s</span> · taking longer than usual
         </p>
       )}
+      <div className="mt-1 flex justify-center">
+        <StageTrail pipeline={pipeline} active />
+      </div>
     </div>
   );
 }
 
-function SkeletonDeck({ headingRef, phase, startedAt }: Pick<Props, 'headingRef' | 'phase' | 'startedAt'>) {
+function SkeletonDeck({ headingRef, phase, startedAt, pipeline }: Pick<Props, 'headingRef' | 'phase' | 'startedAt' | 'pipeline'>) {
   return (
     <div>
       <h2 id="deck-title" ref={headingRef} tabIndex={-1} className="sr-only">
@@ -139,7 +153,7 @@ function SkeletonDeck({ headingRef, phase, startedAt }: Pick<Props, 'headingRef'
         <div className="skeleton mt-3 h-4 w-40" />
       </div>
       <div className="skeleton relative mt-6 aspect-video w-full rounded-md">
-        <BusyCaption phase={phase} startedAt={startedAt} />
+        <BusyCaption phase={phase} startedAt={startedAt} pipeline={pipeline} />
       </div>
     </div>
   );
@@ -169,7 +183,7 @@ export default function Deck(props: Props) {
   let body;
   if (!result) {
     body = busy ? (
-      <SkeletonDeck headingRef={headingRef} phase={phase} startedAt={startedAt} />
+      <SkeletonDeck headingRef={headingRef} phase={phase} startedAt={startedAt} pipeline={props.pipeline} />
     ) : (
       <IdleDeck headingRef={headingRef} />
     );
@@ -206,7 +220,7 @@ export default function Deck(props: Props) {
           {resultText && (
             <figure className="mt-4">
               <figcaption className="text-sm text-subtle">
-                From your words{keywords.length ? ' (the words that set the mood are highlighted)' : ''}:
+                {props.origin === 'shared' ? 'From the shared text' : 'From your words'}{keywords.length ? ' (the words that set the mood are highlighted)' : ''}:
               </figcaption>
               <blockquote className="mt-1 line-clamp-3 text-muted wrap-anywhere" title={resultText}>
                 <HighlightedQuote text={resultText} keywords={keywords} />
@@ -221,8 +235,20 @@ export default function Deck(props: Props) {
           </p>
 
           <button type="button" className="btn btn-text -ml-2 mt-1 justify-start text-left text-sm" onClick={props.onRephrase}>
-            Not quite right? Rephrase or try an example
+            {props.origin === 'shared' ? 'Make it yours: remix the words or try an example' : 'Not quite right? Rephrase or try an example'}
           </button>
+
+          <div className="mt-3">
+            <ShareBar
+              result={result}
+              resultText={resultText}
+              track={props.track.phase === 'ready' ? props.track.track : null}
+              controls={synth.controls}
+              sharedId={props.sharedId}
+              busy={busy}
+              onShared={props.onShared}
+            />
+          </div>
         </div>
 
         {/* Live mix: the payoff, right after the readout on every layout */}
@@ -250,7 +276,7 @@ export default function Deck(props: Props) {
 
         {/* Telemetry: beside the readout on xl, after the players below xl */}
         <div className={`min-w-0 self-start transition-opacity duration-base xl:col-start-2 xl:row-start-1 ${dim}`}>
-          <Telemetry result={result} />
+          <Telemetry result={result} shared={props.origin === 'shared'} pipeline={props.pipeline} streaming={props.streaming} />
         </div>
 
         {hasGif && (
@@ -269,7 +295,7 @@ export default function Deck(props: Props) {
       className="deck relative scroll-mt-3 p-4 sm:p-6"
       data-playing={playing || synth.playing}
     >
-      {result && busy && <BusyCaption phase={phase} startedAt={startedAt} compact />}
+      {result && busy && <BusyCaption phase={phase} startedAt={startedAt} pipeline={props.pipeline} compact />}
       {body}
     </section>
   );

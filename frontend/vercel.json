@@ -5,7 +5,12 @@
   "buildCommand": "npm run build",
   "outputDirectory": "dist",
   "functions": {
-    "api/*.ts": { "maxDuration": 30 }
+    "api/analyze-mood.ts": { "maxDuration": 30 },
+    "api/track.ts": { "maxDuration": 15 },
+    "api/mix.ts": { "maxDuration": 10, "includeFiles": "dist/index.html" },
+    "api/og.ts": { "maxDuration": 15 },
+    "api/mixes/index.ts": { "maxDuration": 10 },
+    "api/mixes/[id].ts": { "maxDuration": 10 }
   },
   "rewrites": [
     { "source": "/mix/:id", "destination": "/api/mix?id=:id" },

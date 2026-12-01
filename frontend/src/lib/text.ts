@@ -1,3 +1,16 @@
+const NAMED: Record<string, string> = { amp: '&', lt: '<', gt: '>', quot: '"', apos: "'", nbsp: ' ' };
+
+/** Minimal decoder for environments without DOMParser (tests, workers). */
+function decodeBasic(s: string): string {
+  return s.replace(/&(#x[0-9a-f]+|#[0-9]+|[a-z]+);/gi, (m, e: string) => {
+    if (e[0] === '#') {
+      const code = e[1] === 'x' || e[1] === 'X' ? parseInt(e.slice(2), 16) : parseInt(e.slice(1), 10);
+      return Number.isFinite(code) && code > 0 && code <= 0x10ffff ? String.fromCodePoint(code) : m;
+    }
+    return NAMED[e.toLowerCase()] ?? m;
+  });
+}
+
 /**
  * Decodes HTML entities in YouTube titles ("Fun &amp;amp; Energetic").
  * Uses DOMParser (inert document, no script execution) and decodes up to
@@ -6,6 +19,7 @@
 export function decodeEntities(input: string | null | undefined): string {
   if (!input) return '';
   if (!input.includes('&')) return input;
+  if (typeof DOMParser === 'undefined') return decodeBasic(decodeBasic(input));
   let out = input;
   for (let i = 0; i < 2 && out.includes('&'); i++) {
     const doc = new DOMParser().parseFromString(`<!doctype html><body>${out}`, 'text/html');

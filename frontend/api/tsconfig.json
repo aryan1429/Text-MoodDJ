@@ -2,10 +2,14 @@
   "compilerOptions": {
     "tsBuildInfoFile": "../node_modules/.tmp/tsconfig.api.tsbuildinfo",
     "target": "ES2022",
-    "lib": ["ES2023"],
+    "lib": [
+      "ES2023"
+    ],
     "module": "ESNext",
     "moduleResolution": "bundler",
-    "types": ["node"],
+    "types": [
+      "node"
+    ],
     "skipLibCheck": true,
     "verbatimModuleSyntax": true,
     "moduleDetection": "force",
@@ -16,5 +20,13 @@
     "noFallthroughCasesInSwitch": true,
     "isolatedModules": true
   },
-  "include": ["./**/*.ts", "../shared/**/*.ts", "../tests/**/*.ts", "../vitest.config.ts"]
+  "include": [
+    "./**/*.ts",
+    "../shared/**/*.ts",
+    "../tests/**/*.ts",
+    "../vitest.config.ts"
+  ],
+  "exclude": [
+    "../tests/m3-client.test.ts"
+  ]
 }

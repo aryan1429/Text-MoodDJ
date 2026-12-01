@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { POST as analyzePOST, GET as analyzeGET } from '../api/analyze-mood';
 import { GET as healthGET } from '../api/health';
 import { GET as trackGET } from '../api/track';
-import { clearAnalysisCache } from '../api/_lib/engine';
+import { resetStoreForTests } from '../api/_lib/store';
 import { analyzeWithGroq, extractJson, repairLlmOutput, requestBody } from '../api/_lib/groq';
 import { resetLegacySession, sanitizeTrack } from '../api/_lib/legacy';
 import { LEGACY_SEED_TEXT } from '../shared/constants';
@@ -55,7 +55,7 @@ const post = (body: unknown, headers: Record<string, string> = {}) =>
   });
 
 beforeEach(() => {
-  clearAnalysisCache();
+  resetStoreForTests();
   resetLegacySession();
   vi.stubEnv('GROQ_API_KEY', '');
   vi.stubEnv('MONGODB_URI', '');

@@ -1,9 +1,10 @@
 import { HEURISTIC_VERSION, type EngineName } from '../../shared/constants.js';
 import { analyzeHeuristic } from '../../shared/heuristics.js';
 import type { MoodAnalysis } from '../../shared/schema.js';
-import { LruCache, analysisCacheKey } from './cache.js';
+import { analysisCacheKey } from './cache.js';
 import type { ServerConfig } from './env.js';
 import { analyzeWithGroq } from './groq.js';
+import type { CachedAnalysis, Store } from './store/index.js';
 
 export type EngineResult = {
   analysis: MoodAnalysis;
@@ -13,29 +14,43 @@ export type EngineResult = {
   latency_ms: number;
 };
 
-type Cached = Pick<EngineResult, 'analysis' | 'engine' | 'model'>;
+type AnalysisCache = Pick<Store, 'getCachedAnalysis' | 'setCachedAnalysis'>;
 
-const cache = new LruCache<Cached>(500, 60 * 60 * 1000);
+/** Which engine will answer and the cache key it answers under. */
+export function plannedEngine(text: string, config: Pick<ServerConfig, 'groqKey' | 'groqModel'>) {
+  if (config.groqKey) {
+    return { engine: 'groq-llm' as const, model: config.groqModel, key: analysisCacheKey(text, `llm:${config.groqModel}`) };
+  }
+  return { engine: 'heuristic' as const, model: undefined, key: analysisCacheKey(text, `heuristic:${HEURISTIC_VERSION}`) };
+}
 
-/** Test hook: a fresh cache per test. */
-export function clearAnalysisCache() {
-  cache.clear();
+/** Cache lookup only (the streaming route uses it to set X-Cache before the body starts). */
+export async function lookupAnalysis(text: string, config: ServerConfig, cache: AnalysisCache): Promise<CachedAnalysis | undefined> {
+  try {
+    return await cache.getCachedAnalysis(plannedEngine(text, config).key);
+  } catch {
+    return undefined;
+  }
 }
 
 /**
- * Runs the best available engine. With GROQ_API_KEY the LLM answers (cache key
- * includes the model); on any LLM failure the deterministic heuristic answers
- * instead and is cached under the heuristic key, so a flaky LLM never pins a
- * fallback result under the LLM key.
+ * Runs the best available engine (no cache read). With GROQ_API_KEY the LLM
+ * answers and is cached under its model's key; on any LLM failure the
+ * deterministic heuristic answers instead and is *not* cached under the LLM
+ * key, so a flaky LLM never pins a fallback result.
  */
-export async function runAnalysis(text: string, config: ServerConfig, now: () => number = () => performance.now()): Promise<EngineResult> {
-  const started = now();
-  const elapsed = () => Math.max(0, Math.round(now() - started));
+export async function computeAnalysis(text: string, config: ServerConfig, cache: AnalysisCache): Promise<CachedAnalysis> {
+  const plan = plannedEngine(text, config);
+  const save = async (value: CachedAnalysis) => {
+    try {
+      await cache.setCachedAnalysis(plan.key, value);
+    } catch {
+      // A cache write failure never fails the analysis.
+    }
+    return value;
+  };
 
   if (config.groqKey) {
-    const llmKey = analysisCacheKey(text, `llm:${config.groqModel}`);
-    const hit = cache.get(llmKey);
-    if (hit) return { ...hit, cached: true, latency_ms: elapsed() };
     const heuristic = analyzeHeuristic(text).analysis;
     try {
       const { analysis, model } = await analyzeWithGroq(text, heuristic, {
@@ -43,19 +58,26 @@ export async function runAnalysis(text: string, config: ServerConfig, now: () =>
         model: config.groqModel,
         fallbackModel: config.groqFallbackModel,
       });
-      const value: Cached = { analysis, engine: 'groq-llm', model };
-      cache.set(llmKey, value);
-      return { ...value, cached: false, latency_ms: elapsed() };
+      return save({ analysis, engine: 'groq-llm', model });
     } catch {
-      // Fall through to the heuristic engine (failure reason deliberately not exposed).
-      return { analysis: heuristic, engine: 'heuristic', cached: false, latency_ms: elapsed() };
+      // Failure reason deliberately not exposed.
+      return { analysis: heuristic, engine: 'heuristic' };
     }
   }
+  return save({ analysis: analyzeHeuristic(text).analysis, engine: 'heuristic' });
+}
 
-  const key = analysisCacheKey(text, `heuristic:${HEURISTIC_VERSION}`);
-  const hit = cache.get(key);
+/** Cache read, then compute on a miss. */
+export async function runAnalysis(
+  text: string,
+  config: ServerConfig,
+  cache: AnalysisCache,
+  now: () => number = () => performance.now(),
+): Promise<EngineResult> {
+  const started = now();
+  const elapsed = () => Math.max(0, Math.round(now() - started));
+  const hit = await lookupAnalysis(text, config, cache);
   if (hit) return { ...hit, cached: true, latency_ms: elapsed() };
-  const value: Cached = { analysis: analyzeHeuristic(text).analysis, engine: 'heuristic' };
-  cache.set(key, value);
-  return { ...value, cached: false, latency_ms: elapsed() };
+  const fresh = await computeAnalysis(text, config, cache);
+  return { ...fresh, cached: false, latency_ms: elapsed() };
 }

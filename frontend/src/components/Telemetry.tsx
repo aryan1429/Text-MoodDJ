@@ -2,8 +2,18 @@ import type { CSSProperties } from 'react';
 import { energyWord, valenceWord } from '../../shared/music';
 import type { AnalyzeMoodResponse } from '../api';
 import { PRESET_SOUNDS } from '../audio/presets';
+import type { Pipeline } from '../hooks/useMoodDj';
+import StageTrail from './StageTrail';
 
 type Props = { result: AnalyzeMoodResponse };
+type TelemetryProps = Props & {
+  /** The result came from a shared mix link (no request timings to show). */
+  shared?: boolean;
+  /** Server-sent stages of the request that produced this result. */
+  pipeline?: Pipeline | null;
+  /** The stream is still delivering stages (track lookup). */
+  streaming?: boolean;
+};
 
 const fmt = (v: number) => v.toFixed(2);
 
@@ -81,7 +91,7 @@ export function EngineBadge({ result }: Props) {
  * Live Mood Telemetry: what the engine read from the text and the musical
  * parameters it derived, in tabular mono so numbers don't jitter between runs.
  */
-export default function Telemetry({ result }: Props) {
+export default function Telemetry({ result, shared = false, pipeline = null, streaming = false }: TelemetryProps) {
   return (
     <section aria-labelledby="telemetry-title" className="rounded-md border border-line bg-s1 p-4">
       <div className="flex items-center justify-between gap-3">
@@ -120,10 +130,23 @@ export default function Telemetry({ result }: Props) {
         ))}
       </ul>
 
+      {!shared && pipeline?.streamed && (
+        <div className="mt-4">
+          <p className="meta mb-1.5">Pipeline · time since request</p>
+          <StageTrail pipeline={pipeline} active={streaming} showTimes />
+        </div>
+      )}
+
       <p className="meta mt-4 flex flex-wrap items-center gap-x-2 gap-y-1">
-        <span className="metric">{result.latency_ms} ms</span>
-        <span aria-hidden="true">·</span>
-        <span>{result.cached ? 'cached' : 'fresh'}</span>
+        {shared ? (
+          <span>from a shared mix</span>
+        ) : (
+          <>
+            <span className="metric">{result.latency_ms} ms</span>
+            <span aria-hidden="true">·</span>
+            <span>{result.cached ? 'cached' : 'fresh'}</span>
+          </>
+        )}
         {result.model && (
           <>
             <span aria-hidden="true">·</span>

@@ -1,0 +1,107 @@
+/**
+ * GET /mix/:id  (vercel.json rewrites it to /api/mix?id=:id)
+ *
+ * Serves the built SPA (dist/index.html, bundled into this function with
+ * `includeFiles`) with a per-mix <title>, description and Open Graph /
+ * Twitter tags, so a shared link unfurls with its own card, plus the mix as
+ * inert JSON for the SPA to hydrate from.
+ *
+ * Missing, damaged or unreachable mixes still get the app (status 404 / 400 /
+ * 503) with the generic tags; the SPA then shows a friendly "mix not found"
+ * banner. If the template itself cannot be loaded, it redirects to /?mix=:id,
+ * which the SPA also understands.
+ */
+import { readFile } from 'node:fs/promises';
+import path from 'node:path';
+import { MIX_ID_MAX_LENGTH } from '../shared/mix.js';
+import { getConfig } from './_lib/env.js';
+import { methodNotAllowed } from './_lib/http.js';
+import { publicOrigin, rateLimit, routeParam } from './_lib/middleware.js';
+import { renderMixHtml } from './_lib/mixPage.js';
+import { POLICIES } from './_lib/rateLimit.js';
+import { getStore } from './_lib/store/index.js';
+
+let templateCache: string | null = null;
+
+async function loadTemplate(): Promise<string | null> {
+  if (templateCache) return templateCache;
+  const candidates = [path.join(process.cwd(), 'dist', 'index.html'), path.join(process.cwd(), 'frontend', 'dist', 'index.html')];
+  for (const file of candidates) {
+    try {
+      const html = await readFile(file, 'utf8');
+      if (html.includes('</head>')) return (templateCache = html);
+    } catch {
+      // try the next location
+    }
+  }
+  // Last resort: the static copy on this very deployment. Only the
+  // platform-provided deployment host is used (never a request header), and no
+  // visitor cookies are forwarded.
+  const deploymentHost = process.env.VERCEL_URL;
+  if (!deploymentHost || !/^[A-Za-z0-9.-]+$/.test(deploymentHost)) return null;
+  try {
+    const res = await fetch(`https://${deploymentHost}/index.html`, {
+      headers: { accept: 'text/html' },
+      redirect: 'manual',
+      signal: AbortSignal.timeout(3_000),
+    });
+    if (res.ok) {
+      const html = await res.text();
+      if (html.includes('</head>') && html.includes('id="root"')) return (templateCache = html);
+    }
+  } catch {
+    // fall through
+  }
+  return null;
+}
+
+export async function GET(req: Request): Promise<Response> {
+  return handleMixPage(req, await loadTemplate());
+}
+
+/** The page logic with the template injected (the dev server passes its transformed index.html). */
+export async function handleMixPage(req: Request, template: string | null): Promise<Response> {
+  const id = routeParam(req, 'id');
+  const fallback = () =>
+    new Response(null, {
+      status: 302,
+      headers: { location: `/?mix=${encodeURIComponent(id.slice(0, MIX_ID_MAX_LENGTH))}`, 'cache-control': 'no-store' },
+    });
+
+  if (!template) return fallback();
+
+  const html = (body: string, status: number, cache: string) =>
+    new Response(body, {
+      status,
+      headers: {
+        'content-type': 'text/html; charset=utf-8',
+        'cache-control': cache,
+        'x-content-type-options': 'nosniff',
+        'referrer-policy': 'strict-origin-when-cross-origin',
+      },
+    });
+
+  const store = getStore(getConfig());
+  const rl = await rateLimit(req, store, POLICIES.read);
+  // Rate-limited or bad ids still get the app shell (it explains the problem).
+  if (rl.blocked) return html(template, 429, 'no-store');
+  if (!id || id.length > MIX_ID_MAX_LENGTH) return html(template, 400, 'no-store');
+
+  const result = await store.getMix(id, { countView: true });
+  if (result.status !== 'ok') {
+    const status = result.status === 'invalid' ? 400 : result.status === 'not-found' ? 404 : 503;
+    return html(template, status, 'no-store');
+  }
+  try {
+    const body = renderMixHtml(template, { id, mix: result.state, views: result.views, storage: result.storage }, publicOrigin(req));
+    // Stateless ids never change; stored mixes carry a view count, so keep their page fresh.
+    const cache = result.storage === 'stateless' ? 'public, max-age=0, s-maxage=86400, stale-while-revalidate=604800' : 'no-store';
+    return html(body, 200, cache);
+  } catch {
+    return fallback();
+  }
+}
+
+export function POST(): Response {
+  return methodNotAllowed('GET');
+}

@@ -23,6 +23,6 @@
     "noImplicitAny": false,
     "strictNullChecks": true
   },
-  "include": ["src", "shared"],
+  "include": ["src", "shared", "tests/m3-client.test.ts"],
   "exclude": ["src/**/*.test.ts"]
 }

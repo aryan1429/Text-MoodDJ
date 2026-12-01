@@ -4,16 +4,26 @@ import Composer from './components/Composer';
 import Deck from './components/Deck';
 import ErrorPanel from './components/ErrorPanel';
 import HistoryPanel from './components/HistoryPanel';
+import MixesDrawer from './components/MixesDrawer';
 import PresetChips from './components/PresetChips';
+import SharedBanner from './components/SharedBanner';
 import StatusLine from './components/StatusLine';
 import { useHotkeys } from './hooks/useHotkeys';
 import { usePrefersReducedMotion } from './hooks/useMediaQuery';
 import { useMoodDj } from './hooks/useMoodDj';
 import { useSynth } from './audio/useSynth';
-import type { PageMood } from './lib/moods';
+import { mixSnippet } from '../shared/mix';
+import { mixIdFromLocation } from './lib/mixes';
+import { MOODS, type PageMood } from './lib/moods';
 import { isMac } from './lib/platform';
 
 const REPO_URL = 'https://github.com/aryan1429/Text-MoodDJ';
+const DEFAULT_TITLE = typeof document !== 'undefined' ? document.title : 'Text Mood DJ';
+
+/** Leaves a /mix/:id (or ?mix=) URL without adding a history entry. */
+function resetUrl() {
+  if (mixIdFromLocation(window.location)) window.history.replaceState(null, '', '/');
+}
 
 function focusAtEnd(el: HTMLTextAreaElement | null) {
   if (!el) return;
@@ -23,9 +33,12 @@ function focusAtEnd(el: HTMLTextAreaElement | null) {
 }
 
 export default function App() {
-  const { state, busy, analyze, retry, dismissError, spinTrack } = useMoodDj();
-  const { phase, result, resultText, resultSeq, error } = state;
-  const synth = useSynth(result, resultSeq);
+  const { state, busy, analyze, retry, dismissError, spinTrack, openMix, leaveShared, rememberMix, forgetMix, forgetAllMixes } =
+    useMoodDj();
+  const { phase, result, resultText, resultSeq, error, shared, origin } = state;
+  const synth = useSynth(result, resultSeq, state.controls);
+  const [mixesOpen, setMixesOpen] = useState(false);
+  const bannerHeadingRef = useRef<HTMLParagraphElement>(null);
 
   const [text, setText] = useState('');
   /** The user's own text, saved when a preset / history row / re-roll replaced it. */
@@ -57,6 +70,46 @@ export default function App() {
   useEffect(() => {
     document.documentElement.dataset.mood = mood;
   }, [mood]);
+
+  // A /mix/:id link (or ?mix= fallback) opens that shared mix once, on load.
+  useEffect(() => {
+    const id = mixIdFromLocation(window.location);
+    if (id) void openMix(id);
+  }, [openMix]);
+
+  // The tab title follows the shared mix; a live result returns the URL and title to the app's.
+  useEffect(() => {
+    if (origin === 'shared' && shared?.status === 'ready' && result) {
+      const quote = mixSnippet(resultText, 90);
+      // Same wording as the server-rendered <title> (api/_lib/mixPage.ts).
+      document.title = quote ? `${MOODS[result.mood].label} mix: “${quote}” · Text Mood DJ` : `${MOODS[result.mood].label} mix · Text Mood DJ`;
+    } else if (origin === 'live' && resultSeq > 0) {
+      document.title = DEFAULT_TITLE;
+      resetUrl();
+    }
+  }, [origin, shared?.status, result, resultSeq, resultText]);
+
+  const exitShared = useCallback(
+    (focus: boolean) => {
+      leaveShared();
+      resetUrl();
+      document.title = DEFAULT_TITLE;
+      if (focus) window.requestAnimationFrame(() => focusAtEnd(textareaRef.current));
+    },
+    [leaveShared],
+  );
+
+  /** Remix: the shared words go into the composer, ready to tweak and analyze. */
+  const remix = useCallback(() => {
+    if (resultText) {
+      setText(resultText);
+      setSavedDraft(null);
+      injectedRef.current = null;
+    }
+    exitShared(false);
+    textareaRef.current?.scrollIntoView({ block: 'center', behavior: reducedMotion ? 'auto' : 'smooth' });
+    window.requestAnimationFrame(() => focusAtEnd(textareaRef.current));
+  }, [exitShared, reducedMotion, resultText]);
 
   const run = useCallback(
     (raw: string) => {
@@ -101,6 +154,8 @@ export default function App() {
   useEffect(() => {
     if (resultSeq === 0 || resultSeq === lastHandledSeq.current) return;
     lastHandledSeq.current = resultSeq;
+    // A shared mix opens with the banner on top: don't scroll past it.
+    if (origin === 'shared') return;
     if (window.matchMedia('(min-width: 1024px)').matches) return;
     const h = deckHeadingRef.current;
     if (!h) return;
@@ -110,7 +165,7 @@ export default function App() {
       deck.scrollIntoView({ block: 'start', behavior: reducedMotion ? 'auto' : 'smooth' });
     }
     h.focus({ preventScroll: true });
-  }, [resultSeq, reducedMotion]);
+  }, [resultSeq, reducedMotion, origin]);
 
   /** "See result" link under the CTA (narrow layouts): jump to the deck heading. */
   const seeResult = useCallback(() => {
@@ -140,6 +195,8 @@ export default function App() {
       focusAtEnd(textareaRef.current);
     },
     onEscape: () => {
+      // An open <dialog> (Recent mixes) handles its own Esc.
+      if (mixesOpen || document.querySelector('dialog[open]')) return false;
       if (error) {
         dismissError();
         return true;
@@ -172,7 +229,23 @@ export default function App() {
         howOpen={howOpen}
         onToggleHow={() => setHowOpen((o) => !o)}
         modKey={modKey}
+        mixCount={state.mixes.length}
+        mixesOpen={mixesOpen}
+        onOpenMixes={() => setMixesOpen(true)}
       />
+
+      {shared && (
+        <div className="mx-auto mb-4 max-w-[720px] px-4 sm:px-6 lg:max-w-page lg:px-8">
+          <SharedBanner
+            shared={shared}
+            moodLabel={result && origin === 'shared' ? MOODS[result.mood].label : null}
+            onRemix={remix}
+            onStartFresh={() => exitShared(true)}
+            onListen={seeResult}
+            headingRef={bannerHeadingRef}
+          />
+        </div>
+      )}
 
       <main
         id="main"
@@ -259,6 +332,17 @@ export default function App() {
               spinTrack();
             }}
             headingRef={deckHeadingRef}
+            pipeline={state.pipeline}
+            streaming={
+              origin === 'live' &&
+              !!state.pipeline?.streamed &&
+              state.pipeline.stages.validated !== undefined &&
+              state.pipeline.stages.done === undefined &&
+              (state.track.phase === 'loading' || state.track.phase === 'waking')
+            }
+            origin={origin}
+            sharedId={shared?.status === 'ready' ? shared.id : null}
+            onShared={(id, mix) => rememberMix(id, mix, 'shared')}
           />
         </div>
 
@@ -274,7 +358,10 @@ export default function App() {
 
       <footer className="mx-auto max-w-page px-4 pb-8 sm:px-6 lg:px-8">
         <p className="meta flex flex-wrap items-center gap-x-2">
-          <span>History stays on this device. The live mix is generated in your browser. Tracks via YouTube, GIFs via GIPHY.</span>
+          <span>
+            History and recent mixes stay on this device; a shared link carries only what you chose to share. The live mix is
+            generated in your browser. Tracks via YouTube, GIFs via GIPHY.
+          </span>
           <span>
             Built by Aryan Aligeti ·{' '}
             <a
@@ -288,6 +375,15 @@ export default function App() {
           </span>
         </p>
       </footer>
+
+      <MixesDrawer
+        open={mixesOpen}
+        onClose={() => setMixesOpen(false)}
+        mixes={state.mixes}
+        currentId={shared?.status === 'ready' ? shared.id : null}
+        onRemove={forgetMix}
+        onClear={forgetAllMixes}
+      />
     </>
   );
 }

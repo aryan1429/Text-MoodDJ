@@ -1,5 +1,5 @@
 import type { EngineInfo, ServerState } from '../hooks/useMoodDj';
-import { ChevronIcon, WaveMark } from './Icons';
+import { ChevronIcon, StackIcon, WaveMark } from './Icons';
 
 const SERVER_LABEL: Record<ServerState, { short: string; long: string }> = {
   connecting: { short: 'Connecting', long: 'Connecting…' },
@@ -14,9 +14,12 @@ type Props = {
   howOpen: boolean;
   onToggleHow: () => void;
   modKey: string;
+  mixCount: number;
+  mixesOpen: boolean;
+  onOpenMixes: () => void;
 };
 
-export default function AppHeader({ server, engines, howOpen, onToggleHow, modKey }: Props) {
+export default function AppHeader({ server, engines, howOpen, onToggleHow, modKey, mixCount, mixesOpen, onOpenMixes }: Props) {
   const label = SERVER_LABEL[server];
   const engineNow =
     engines == null
@@ -48,9 +51,25 @@ export default function AppHeader({ server, engines, howOpen, onToggleHow, modKe
           >
             <span className="lamp" data-state={server} aria-hidden="true" />
             <span className="sr-only">Mood API status: </span>
-            <span className="max-[359px]:sr-only sm:hidden">{label.short}</span>
+            <span className="max-[419px]:sr-only sm:hidden">{label.short}</span>
             <span className="hidden sm:inline">{label.long}</span>
           </p>
+          <button
+            type="button"
+            className="btn btn-ghost px-3 text-sm"
+            aria-haspopup="dialog"
+            aria-expanded={mixesOpen}
+            onClick={onOpenMixes}
+          >
+            <StackIcon size={16} />
+            <span className="max-sm:sr-only">Mixes</span>
+            {mixCount > 0 && (
+              <span className="count max-sm:hidden">
+                {mixCount}
+                <span className="sr-only"> saved</span>
+              </span>
+            )}
+          </button>
           <button
             type="button"
             className="btn btn-ghost px-3 text-sm"
@@ -82,6 +101,11 @@ export default function AppHeader({ server, engines, howOpen, onToggleHow, modKe
               Press Play and those numbers drive a synth generated live in your browser. A matching YouTube track comes
               from our original server, which naps when idle and can take up to a minute to wake. Your words are not
               sent to it. History stays on this device.
+            </p>
+            <p className="mt-2 text-muted">
+              <strong className="font-semibold text-fg">Share mix</strong> makes a link that restores this exact mix
+              (mood, tempo, knobs and track) for anyone who opens it; untick &ldquo;Include my words&rdquo; to keep your
+              text out of the link. <strong className="font-semibold text-fg">Export JSON</strong> saves the same data as a file.
             </p>
           </div>
           <div>

@@ -1,6 +1,5 @@
 import { describe, expect, it } from 'vitest';
 import { analysisCacheKey, LruCache } from '../api/_lib/cache';
-import { RateLimiter } from '../api/_lib/rateLimit';
 import { normalizeMood, parseMood } from '../shared/constants';
 import { findKeywordRanges, segmentText } from '../shared/highlight';
 import { fnv1a, keyFor, tempoFor, truncate } from '../shared/music';
@@ -124,38 +123,6 @@ describe('findKeywordRanges', () => {
   });
   it('ignores empty keywords and returns nothing for no hits', () => {
     expect(findKeywordRanges('hello', ['', '  ', 'bye'])).toEqual([]);
-  });
-});
-
-describe('RateLimiter', () => {
-  it('allows a burst, then blocks with a retry-after, then refills', () => {
-    let now = 0;
-    const rl = new RateLimiter({ capacity: 3, refillPerSec: 1, now: () => now });
-    expect(rl.take('a').ok).toBe(true);
-    expect(rl.take('a').ok).toBe(true);
-    expect(rl.take('a').ok).toBe(true);
-    const blocked = rl.take('a');
-    expect(blocked).toEqual({ ok: false, retryAfterS: 1 });
-    expect(rl.take('b').ok).toBe(true); // separate key
-    now += 1000;
-    expect(rl.take('a').ok).toBe(true);
-    expect(rl.take('a').ok).toBe(false);
-  });
-  it('never exceeds capacity after a long idle period', () => {
-    let now = 0;
-    const rl = new RateLimiter({ capacity: 2, refillPerSec: 10, now: () => now });
-    now += 60_000;
-    expect(rl.take('k').ok).toBe(true);
-    expect(rl.take('k').ok).toBe(true);
-    expect(rl.take('k').ok).toBe(false);
-  });
-  it('evicts least recently used keys beyond maxKeys', () => {
-    const rl = new RateLimiter({ capacity: 1, refillPerSec: 0.001, maxKeys: 2 });
-    rl.take('a');
-    rl.take('b');
-    rl.take('c');
-    expect(rl.size).toBe(2);
-    expect(rl.take('a').ok).toBe(true); // "a" was evicted, so it starts with a full bucket
   });
 });
 
