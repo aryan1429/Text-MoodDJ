@@ -104,11 +104,13 @@ npm run dev        # http://localhost:5173 — the SPA plus the functions in ./a
 | `npm run dev` | Vite dev server with the API dev plugin (`dev/apiDevPlugin.ts`) |
 | `npm run typecheck` | `tsc -b` for the app, the Vite config and the API + tests |
 | `npm run lint` | ESLint |
-| `npm test` | Vitest (142 tests: engine, schemas, codec, rate limiters, cache key, SSE, routes, Mongo store, reducer) |
+| `npm test` | Vitest (148 tests: engine, schemas, codec, rate limiters, cache key, SSE, routes, Mongo store, reducer) |
 | `npm run build` | Typecheck + production build to `dist/` |
 
-`vercel dev` works too (from `frontend/`, after `vercel link`); use port 5173 or 5174, the only local origins the
-legacy server's CORS allows.
+`vercel dev` works too: run it from the **repository root** (the Vercel project's Root Directory is `frontend/`),
+after `vercel link --yes --project text-mood-dj`, e.g. `vercel dev --listen 5174` (5173 / 5174 are the only local
+origins the legacy server's CORS allows). It starts a fresh process per function call, so the in-memory cache and
+rate limits never carry over there; use `npm run dev` to see `cached: true` and 429s locally.
 
 ## Environment
 

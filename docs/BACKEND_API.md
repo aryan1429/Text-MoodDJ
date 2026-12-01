@@ -126,7 +126,9 @@ into the function with `includeFiles`) and replaces the generic head with escape
   without a second request (`<`, `>`, `&`, U+2028/9 are escaped as `\uXXXX`)
 
 Unknown, damaged or unreachable ids still get the app shell (status 404 / 400 / 503) with the generic tags; the SPA
-then shows a "This mix couldn't be opened" banner. If the template cannot be loaded at all, the function redirects
+then shows a "This mix couldn't be opened" banner. For 400 / 404 the reason is embedded as
+`<script type="application/json" id="tmd-mix-error">{ id, status, detail }</script>` (plus `robots: noindex`), so
+the SPA shows it without calling `/api/mixes/:id` again; a 503 page carries nothing and the SPA retries the API. If the template cannot be loaded at all, the function redirects
 to `/?mix=<id>`, which the SPA also understands. Stateless pages are CDN-cacheable
 (`CDN-Cache-Control: public, max-age=86400, stale-while-revalidate=604800`, browsers revalidate); stored ones are
 `no-store` because they count views.
@@ -191,7 +193,7 @@ return json(body, 200, rl.headers);    // RateLimit-* headers on success too
 
 | Policy | Limit | Store | 429 message |
 |---|---|---|---|
-| `analyze` | 20 / 60 s | shared (Mongo when configured) | "Easy on the decks: that's 20 analyses in a minute. Try again in 12 s." |
+| `analyze` | 20 / 60 s | shared (Mongo when configured) | "That's 20 analyses in a minute. Try again in 12 s." |
 | `mixCreate` | 30 / 1 h | shared | "You've shared 30 mixes this hour. You can share again in 10 min." |
 | `track` | 40 / 60 s | memory | "Too many track requests. Try again in 3 s." |
 | `read` | 120 / 60 s | memory | "Too many requests. Try again in 5 s." |
@@ -344,14 +346,17 @@ npm ci
 npm run dev          # Vite on :5173 + the functions in ./api (dev/apiDevPlugin.ts), SSE streamed
 npm run typecheck    # tsc -b (app, node, api + tests)
 npm run lint
-npm test             # vitest: 142 tests
+npm test             # vitest: 148 tests
 npm run build
 ```
 
 The dev plugin mirrors Vercel's file-system routing (`api/mixes/index.ts`, `api/mixes/[id].ts`) and serves
 `/mix/:id` through `handleMixPage()` with Vite's own `index.html`, so the per-mix head works locally too. Optional
-server variables go in `frontend/.env.local` (git-ignored). `vercel dev` also works, on port 5173 or 5174 (the only
-local origins the legacy Render CORS allows).
+server variables go in `frontend/.env.local` (git-ignored). `vercel dev` also works, from the repository root (Root
+Directory is `frontend/`) on port 5173 or 5174 (the only local origins the legacy Render CORS allows). Under
+`vercel dev`, `/mix/:id` uses the dev server's live `index.html` (`localDevHost()` in `api/mix.ts`), and the SPA
+rewrite skips Vite's `/@vite/*`, `/@react-refresh` and `/@id/*` paths. Each function call runs in a fresh process
+there, so the in-memory cache and rate limits reset on every request: check `cached: true` and 429s with `npm run dev`.
 
 | Test file | Covers |
 |---|---|
