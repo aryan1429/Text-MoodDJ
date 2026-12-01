@@ -5,7 +5,8 @@
  *   404  no such stored mix (or a stored id on a deployment without Mongo)
  *   503  the mix database is unreachable (stored ids only)
  *
- * Stateless ids are immutable, so their responses are cacheable at the edge.
+ * Stateless ids are immutable, so their responses are cacheable at the edge
+ * (CDN-Cache-Control); stored mixes carry a view count and are never cached.
  */
 import { GetMixResponseSchema, MIX_ID_MAX_LENGTH } from '../../shared/mix.js';
 import { getConfig } from '../_lib/env.js';
@@ -26,9 +27,10 @@ export async function GET(req: Request): Promise<Response> {
   switch (result.status) {
     case 'ok': {
       const body = GetMixResponseSchema.parse({ id, mix: result.state, views: result.views, storage: result.storage });
-      const cache =
+      // Browsers: Cache-Control; Vercel's CDN: CDN-Cache-Control (no stale-while-revalidate for browsers).
+      const cache: Record<string, string> =
         result.storage === 'stateless'
-          ? { 'cache-control': 'public, max-age=3600, s-maxage=31536000, immutable' }
+          ? { 'cache-control': 'public, max-age=3600, immutable', 'cdn-cache-control': 'public, max-age=31536000, immutable' }
           : { 'cache-control': 'no-store' };
       return json(body, 200, { ...rl.headers, ...cache });
     }

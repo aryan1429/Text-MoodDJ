@@ -164,22 +164,23 @@ export async function GET(req: Request): Promise<Response> {
 
   const id = new URL(req.url).searchParams.get('id')?.trim() ?? '';
   let element = brandCard();
-  let cache = 'public, max-age=3600, s-maxage=86400';
+  // [browser Cache-Control, CDN-Cache-Control]
+  let cache: [string, string] = ['public, max-age=3600', 'public, max-age=86400'];
   if (id && id.length <= MIX_ID_MAX_LENGTH) {
     const result = await store.getMix(id, { countView: false });
     if (result.status === 'ok') {
       element = mixCard(result.state);
       cache =
         result.storage === 'stateless'
-          ? 'public, max-age=86400, s-maxage=31536000, immutable'
-          : 'public, max-age=3600, s-maxage=604800, stale-while-revalidate=86400';
+          ? ['public, max-age=86400, immutable', 'public, max-age=31536000, immutable']
+          : ['public, max-age=3600', 'public, max-age=604800, stale-while-revalidate=86400'];
     } else {
-      cache = 'public, max-age=300, s-maxage=300';
+      cache = ['public, max-age=300', 'public, max-age=300'];
     }
   }
   return new ImageResponse(element, {
     ...OPTIONS,
-    headers: { 'cache-control': cache, 'x-content-type-options': 'nosniff' },
+    headers: { 'cache-control': cache[0], 'cdn-cache-control': cache[1], 'x-content-type-options': 'nosniff' },
   });
 }
 

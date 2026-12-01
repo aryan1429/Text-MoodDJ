@@ -70,12 +70,13 @@ export async function handleMixPage(req: Request, template: string | null): Prom
 
   if (!template) return fallback();
 
-  const html = (body: string, status: number, cache: string) =>
+  const html = (body: string, status: number, cache: string, cdn?: string) =>
     new Response(body, {
       status,
       headers: {
         'content-type': 'text/html; charset=utf-8',
         'cache-control': cache,
+        ...(cdn ? { 'cdn-cache-control': cdn } : {}),
         'x-content-type-options': 'nosniff',
         'referrer-policy': 'strict-origin-when-cross-origin',
       },
@@ -94,9 +95,11 @@ export async function handleMixPage(req: Request, template: string | null): Prom
   }
   try {
     const body = renderMixHtml(template, { id, mix: result.state, views: result.views, storage: result.storage }, publicOrigin(req));
-    // Stateless ids never change; stored mixes carry a view count, so keep their page fresh.
-    const cache = result.storage === 'stateless' ? 'public, max-age=0, s-maxage=86400, stale-while-revalidate=604800' : 'no-store';
-    return html(body, 200, cache);
+    // Stateless ids never change: the CDN may keep the page (browsers revalidate, so a redeploy's
+    // new asset hashes win). Stored mixes count views, so their page is never cached.
+    return result.storage === 'stateless'
+      ? html(body, 200, 'public, max-age=0, must-revalidate', 'public, max-age=86400, stale-while-revalidate=604800')
+      : html(body, 200, 'no-store');
   } catch {
     return fallback();
   }

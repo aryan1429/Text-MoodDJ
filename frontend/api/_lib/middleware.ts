@@ -21,7 +21,7 @@ export async function rateLimit(req: Request, store: Store, policy: RateLimitPol
     blocked: errorResponse(
       429,
       policy.message(result.retryAfterS),
-      { retry_after_s: result.retryAfterS, limit: policy.limit, window_s: Math.round(policy.windowMs / 1000) },
+      { error: 'rate_limited', retry_after_s: result.retryAfterS, limit: policy.limit, window_s: Math.round(policy.windowMs / 1000) },
       headers,
     ),
     headers,
